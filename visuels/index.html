@@ -37,7 +37,9 @@ input[type=range]{display:block;width:100%;accent-color:var(--bleu)}
 <div class="bloc"><h2>1. L'image</h2><div class="choix"><button id="b-photo">Choisir une image</button><button id="b-retirer" hidden>Retirer l'image</button></div>
 <input type="file" id="fichier" accept="image/*" hidden>
 <p class="note" id="n-photo">Tu peux aussi la glisser ici ou la coller. Sans image, le fond est uni.</p>
-<div id="cadre" hidden><label class="champ" style="margin-top:10px">Agrandir l'image<input type="range" id="zoom" min="1" max="3" step="0.01" value="1"></label>
+<div id="cadre" hidden><div class="choix" id="cadrages" style="margin-top:12px"></div>
+<div id="b-vide" hidden><span class="champ" style="margin:10px 0 4px">Couleur autour de l'image</span><div class="choix" id="vides"></div></div>
+<label class="champ" style="margin-top:10px">Agrandir l'image<input type="range" id="zoom" min="1" max="3" step="0.01" value="1"></label>
 <label class="champ">Assombrir l'image<input type="range" id="sombre" min="0" max="0.7" step="0.01" value="0.1"></label></div></div>
 <div class="bloc"><h2>2. Le format</h2><div class="choix" id="formats"></div></div>
 <div class="bloc"><h2>3. Le modèle</h2><div class="choix" id="modeles"></div></div>

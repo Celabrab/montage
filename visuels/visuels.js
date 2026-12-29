@@ -15,11 +15,13 @@ const MODELES = {
   alerte: { nom: 'Alerte', champs: [['titre', 'Titre', 'Appel aux auditeurs'], ['sous', 'Seconde ligne (en or)', 'Vos infos, vos photos'], ['detail', 'Consigne', 'Signalez en commentaire']] },
 };
 const PLACES = { haut: 'En haut', bas: 'En bas', separe: 'Titre en haut, or en bas' };
+const CADRAGES = { remplir: 'Remplir le format', entiere: 'Image entière' };
+const VIDES = { bleu: 'Bleu', vert: 'Vert', noir: 'Anthracite' }; // couleur autour d'une image entière
 const SIGNATURES = { pastille: 'Pastille blanche', logo: 'Logo', aucune: 'Aucune' };
 
 // ---------- État ----------
 const $ = id => document.getElementById(id), c = $('c'), x = c.getContext('2d');
-const e = { format: 'carre', modele: 'titre', place: 'haut', signature: 'pastille', textes: {}, photo: null, zoom: 1, px: .5, py: .5, sombre: .1, tailles: {}, ia: false, credit: '' };
+const e = { format: 'carre', modele: 'titre', place: 'haut', signature: 'pastille', textes: {}, photo: null, cadrage: 'remplir', vide: 'bleu', zoom: 1, px: .5, py: .5, sombre: .1, tailles: {}, ia: false, credit: '' };
 let W, H, U, SH, SB; // SH et SB : marges à laisser libres en haut et en bas. largeur, hauteur, et U = un centième du petit côté
 
 // ---------- Textes ----------
@@ -86,17 +88,22 @@ function lignes(m, cx, y, coul, inter) {
 const simple = () => e.modele === 'titre' || e.modele === 'appel';
 function fond() {
   const alerte = e.modele === 'alerte';
-  if (!e.photo) {
-    if (alerte) x.fillStyle = COUL.nuit;
-    else { const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, COUL.bleu); g.addColorStop(1, COUL.bleuFonce); x.fillStyle = g; }
-    x.fillRect(0, 0, W, H); return;
-  }
-  const k = Math.max(W / e.photo.width, H / e.photo.height) * e.zoom, L = e.photo.width * k, h = e.photo.height * k;
-  x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
-  x.drawImage(e.photo, (W - L) * e.px, (H - h) * e.py, L, h);
+  if (alerte) x.fillStyle = COUL.nuit;
+  else if (e.photo && e.vide !== 'bleu') x.fillStyle = COUL[e.vide];
+  else { const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, COUL.bleu); g.addColorStop(1, COUL.bleuFonce); x.fillStyle = g; }
+  x.fillRect(0, 0, W, H);
+  if (!e.photo) return;
+  const [L, h] = tailleImage(), X = (W - L) * e.px, Y = (H - h) * e.py;
+  x.fillStyle = '#fff'; x.fillRect(X, Y, L, h);
+  x.drawImage(e.photo, X, Y, L, h);
   // Les modèles pleins de texte posent un voile de couleur sur l'image, pour rester lisibles.
-  if (!simple()) { x.globalAlpha = .72; x.fillStyle = alerte ? COUL.nuit : COUL.bleuFonce; x.fillRect(0, 0, W, H); x.globalAlpha = 1; }
-  x.fillStyle = `rgba(0,0,0,${e.sombre})`; x.fillRect(0, 0, W, H);
+  if (!simple()) { x.globalAlpha = .72; x.fillStyle = alerte ? COUL.nuit : COUL.bleuFonce; x.fillRect(X, Y, L, h); x.globalAlpha = 1; }
+  x.fillStyle = `rgba(0,0,0,${e.sombre})`; x.fillRect(X, Y, L, h);
+}
+// « Remplir » couvre tout le format ; « Image entière » montre tout et laisse du vide autour.
+function tailleImage() {
+  const k = Math[e.cadrage === 'entiere' ? 'min' : 'max'](W / e.photo.width, H / e.photo.height) * e.zoom;
+  return [e.photo.width * k, e.photo.height * k];
 }
 
 function rayures(y, h) {
@@ -233,9 +240,9 @@ function maj() {
     prevu = 0; dessiner(); verifier();
     $('b-enr').disabled = $('b-copier').disabled = exemple();
     c.classList.toggle('photo', !!e.photo); c.style.touchAction = e.photo ? 'none' : '';
-    $('aide').textContent = exemple() ? 'Exemple : choisis une image ou écris ton texte.' : e.photo ? 'Glisse l’image pour la recadrer.' : '';
+    $('aide').textContent = exemple() ? 'Exemple : choisis une image ou écris ton texte.' : e.photo ? `Glisse l’image pour la ${e.cadrage === 'entiere' ? 'déplacer' : 'recadrer'}.` : '';
     $('cadre').hidden = $('b-retirer').hidden = !e.photo; $('b-photo').textContent = e.photo ? "Changer l'image" : 'Choisir une image';
-    $('place').hidden = !simple();
+    $('b-vide').hidden = e.cadrage !== 'entiere' || e.modele === 'alerte'; $('place').hidden = !simple();
   });
 }
 
@@ -258,7 +265,8 @@ function champs() {
     n.append(q); g.append(l, n); return g;
   }));
 }
-boutons('formats', FORMATS, 'format'); boutons('modeles', MODELES, 'modele', champs); boutons('places', PLACES, 'place'); boutons('signatures', SIGNATURES, 'signature'); champs();
+const recentrer = () => { e.zoom = $('zoom').value = 1; e.px = e.py = .5; };
+boutons('cadrages', CADRAGES, 'cadrage', recentrer); boutons('vides', VIDES, 'vide'); boutons('formats', FORMATS, 'format'); boutons('modeles', MODELES, 'modele', champs); boutons('places', PLACES, 'place'); boutons('signatures', SIGNATURES, 'signature'); champs();
 for (const k of ['zoom', 'sombre']) $(k).oninput = ev => { e[k] = +ev.target.value; maj(); };
 $('ia').onchange = ev => { e.ia = ev.target.checked; maj(); };
 $('credit').oninput = ev => { e.credit = ev.target.value; maj(); };
@@ -274,7 +282,7 @@ async function ouvrir(f) {
     // Les très grandes photos sont réduites une fois, pour que l'aperçu reste rapide.
     const k = Math.min(1, 4000 / Math.max(im.naturalWidth, im.naturalHeight)), t = document.createElement('canvas');
     t.width = Math.round(im.naturalWidth * k); t.height = Math.round(im.naturalHeight * k); t.getContext('2d').drawImage(im, 0, 0, t.width, t.height);
-    Object.assign(e, { photo: t, zoom: 1, px: .5, py: .5 }); $('zoom').value = 1;
+    e.photo = t; recentrer();
     // Une nouvelle image n'a ni le crédit ni l'origine de la précédente.
     e.credit = $('credit').value = ''; e.ia = $('ia').checked = false;
     dire(Math.min(t.width, t.height) < 800 ? 'Cette image est petite : elle risque d’être floue.' : 'L’image reste sur ton appareil : rien n’est envoyé.'); maj();
@@ -291,8 +299,8 @@ addEventListener('paste', ev => { const f = [...ev.clipboardData.files].find(f =
 
 // Recadrage : à la souris, au doigt ou avec les flèches du clavier.
 function bouger(dx, dy) {
-  const k = Math.max(W / e.photo.width, H / e.photo.height) * e.zoom, mx = W - e.photo.width * k, my = H - e.photo.height * k, borne = v => Math.min(1, Math.max(0, v));
-  if (mx < -1) e.px = borne(e.px + dx / mx); if (my < -1) e.py = borne(e.py + dy / my); maj();
+  const [L, h] = tailleImage(), mx = W - L, my = H - h, borne = v => Math.min(1, Math.max(0, v));
+  if (Math.abs(mx) > 1) e.px = borne(e.px + dx / mx); if (Math.abs(my) > 1) e.py = borne(e.py + dy / my); maj();
 }
 let pris = null;
 c.onpointerdown = ev => { if (e.photo) { pris = [ev.clientX, ev.clientY]; c.setPointerCapture(ev.pointerId); } };
