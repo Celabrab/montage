@@ -1,0 +1,16 @@
+REM
+R.E.M. => REM
+R.E.M => REM
+Entre-deux-Mers
+entre deux mers => Entre-deux-Mers
+entre deux mer => Entre-deux-Mers
+Sud-Gironde
+La Matinale de REM
+Le Républicain
+Courrier de Gironde
+l'aréole => La Réole
+sauveteur de Guyenne => Sauveterre-de-Guyenne
+Basas => Bazas
+ARM => REM
+Softer de Guyenne => Sauveterre-de-Guyenne
+Softer => Sauveterre
