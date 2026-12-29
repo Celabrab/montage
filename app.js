@@ -1,5 +1,5 @@
-import { enMots, jetons, norme } from './accord.js?v=7';
-import { creerTable } from './table.js?v=7';
+import { enMots, jetons, norme } from './accord.js?v=8';
+import { creerTable } from './table.js?v=8';
 // REM Montage, version navigateur. Tout se passe sur l'appareil : aucun son n'est envoyé.
 const $ = i => document.getElementById(i), SR = 48000;
 const TEL = /iPhone|iPad|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
@@ -23,14 +23,14 @@ function fil(url) {
     fermer() { w && w.terminate(); w = null; for (const p of attente.values()) p[1](Error('annulé')); attente.clear(); } };
   return o;
 }
-const son = fil('son.js?v=7'), CPU = navigator.hardwareConcurrency || 1, FORT = !TEL && (navigator.deviceMemory || 8) >= 4;
+const son = fil('son.js?v=8'), CPU = navigator.hardwareConcurrency || 1, FORT = !TEL && (navigator.deviceMemory || 8) >= 4;
 // Transcription : un seul moteur, qui ne connaît que le français. Sur ordinateur, plusieurs exemplaires se partagent le son.
 let oreilles = []; const lacher = () => { oreilles.forEach(o => o.fermer()); oreilles = []; };
 async function transcrire(x, coupes16, duree, ouverture, lecture) {
   const nb = FORT ? Math.max(1, Math.min(4, CPU > 4 ? CPU >> 1 : CPU - 1, Math.ceil(duree / 60))) : 1, fils = crossOriginIsolated && nb == 1 ? Math.max(1, Math.min(4, CPU > 4 ? CPU >> 1 : CPU)) : 1;
   const parts = [], but = nb > 1 ? Math.max(60, duree / nb / 2) : 1e9; let p = null;
   for (const [a, b] of coupes16) { if (!p || p.b - p.a >= but) parts.push(p = { a, b }); else p.b = b; }
-  oreilles = Array.from({ length: nb }, () => fil('leger.js?v=7')); const eq = oreilles, file = parts.slice(), M = parts.map(() => null); let panne = null;
+  oreilles = Array.from({ length: nb }, () => fil('leger.js?v=8')); const eq = oreilles, file = parts.slice(), M = parts.map(() => null); let panne = null;
   const suivi = () => lecture(parts.reduce((n, q) => n + (q.fait || 0) * (q.b - q.a), 0) / duree);
   eq[0].suivi = ouverture; await eq[0].demander({ type: 'ouvrir', fils }); lecture(0, true);
   await Promise.all(eq.map(async (o, k) => { let q;
@@ -39,12 +39,12 @@ async function transcrire(x, coupes16, duree, ouverture, lecture) {
         M[parts.indexOf(q)] = enMots(await o.demander({ type: 'lire', pcm: y }, [y.buffer]), d).filter(m => (m.a >= c.a || c == parts[0]) && (m.a < c.b || c == parts[parts.length - 1])); }
     } catch (e) { panne = e; if (q) { q.fait = 0; file.unshift(q); } } o.fermer(); }));
   if (M.includes(null)) { // un exemplaire a manqué de mémoire : on finit avec un seul
-    if (panne?.message == 'annulé' || nb == 1) throw panne; const o = fil('leger.js?v=7'); oreilles = [o]; await o.demander({ type: 'ouvrir', fils: 1 });
+    if (panne?.message == 'annulé' || nb == 1) throw panne; const o = fil('leger.js?v=8'); oreilles = [o]; await o.demander({ type: 'ouvrir', fils: 1 });
     for (const q of parts) { const n = parts.indexOf(q); if (M[n]) continue; const d = Math.max(0, q.a - 4); o.suivi = e => { if (e.lecture) { q.fait = e.suivi; suivi(); } }; M[n] = enMots(await o.demander({ type: 'lire', pcm: x.slice(Math.round(d * 16000), Math.round((q.b + 1) * 16000)) }), d).filter(m => m.a >= q.a && m.a < q.b); }
   }
   lacher(); return M.flat();
 }
-const son_ = async (m, t) => (await son.demander(m, t)).r, atelier = fil('son.js?v=7'); // un second fil pour les longs calculs : la recherche ne les attend pas
+const son_ = async (m, t) => (await son.demander(m, t)).r, atelier = fil('son.js?v=8'); // un second fil pour les longs calculs : la recherche ne les attend pas
 
 let S = null, P = [], props = [], sel = new Set(), coupes = new Set(), mont = null, mode = 'apres', tour = 0, charge, travail = 0, urls = {};
 const mmss = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -219,7 +219,7 @@ async function tranches(besoin, continuer, fait) {
   const s = S, file = besoin.filter(k => !s.nets.has(k)); for (const k of besoin) if (s.nets.has(k)) { const v = s.nets.get(k); s.nets.delete(k); s.nets.set(k, v); }
   if (file.length) {
     module ??= fetch(new URL('df_bg.wasm', import.meta.url)).then(r => { if (!r.ok) throw Error('Le filtre de bruit ne se charge pas.'); return r.arrayBuffer(); }).then(b => WebAssembly.compile(b)); let m; try { m = await module; } catch (e) { module = null; throw e; }
-    filtres ??= Array.from({ length: TEL ? 2 : Math.max(1, Math.min(6, CPU - 1)) }, () => fil('filtre.js?v=7')); const total = file.length; let n = 0; fait(0);
+    filtres ??= Array.from({ length: TEL ? 2 : Math.max(1, Math.min(6, CPU - 1)) }, () => fil('filtre.js?v=8')); const total = file.length; let n = 0; fait(0);
     await Promise.all(filtres.map(async f => { while (file.length && continuer()) { const k = file.shift(), i = k * TR, d = Math.max(0, i - 2 * SR), x = s.brut.slice(d, Math.min(s.brut.length, i + TR + JOINT)); const { r } = await f.demander({ x, module: f.pret ? undefined : m }, [x.buffer]); f.pret = true; s.nets.set(k, r.slice(i - d)); fait(++n / total); } }));
   }
   const max = besoin.length + (TEL ? 6 : 40); for (const k of s.nets.keys()) { if (s.nets.size <= max) break; if (!besoin.includes(k)) s.nets.delete(k); }
