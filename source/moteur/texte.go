@@ -18,8 +18,10 @@ var communesTxt string
 var lexiqueTxt string
 
 type Mot struct {
-	Texte      string
-	Debut, Fin float64
+	Texte string  `json:"t"`
+	Debut float64 `json:"a"` // après calage : début de la coupe
+	Fin   float64 `json:"b"`
+	Euh   int     `json:"h,omitempty"` // 1 : « euh » écrit, 2 : son tenu isolé, absent du texte ; 3 : son tenu collé à un mot
 }
 
 type Phrase struct {
@@ -31,6 +33,7 @@ type Phrase struct {
 	CoupeB float64 `json:"coupeB"`
 	Para   bool    `json:"para"` // commence un paragraphe
 	Niveau float64 `json:"-"`
+	Mots   []Mot   `json:"mots"`
 }
 
 // Mots assemble les morceaux de mots rendus par le modèle.
@@ -48,7 +51,7 @@ func Mots(tokens []string, temps []float64, fin float64) []Mot {
 		nouveau := strings.HasPrefix(t, " ") || strings.HasPrefix(t, "▁")
 		t = strings.TrimLeft(t, " ▁")
 		if nouveau || len(out) == 0 {
-			out = append(out, Mot{t, temps[i], f})
+			out = append(out, Mot{t, temps[i], f, 0})
 			continue
 		}
 		d := &out[len(out)-1]
@@ -195,7 +198,7 @@ func Lexique(mots []Mot) []Mot {
 					if strings.Contains(cs[n-1], ".") && strings.HasPrefix(ap, ".") && i+n < len(mots) && strings.ToLower(mots[i+n].Texte[:1]) == mots[i+n].Texte[:1] {
 						ap = ap[1:] // le point de « R.E.M. » ne finit pas la phrase
 					}
-					out = append(out, Mot{av + pre + nv + ap, mots[i].Debut, mots[i+n-1].Fin})
+					out = append(out, Mot{av + pre + nv + ap, mots[i].Debut, mots[i+n-1].Fin, 0})
 					i += n
 					fait = true
 					break
@@ -237,7 +240,7 @@ func Phrases(mots []Mot) []Phrase {
 		for i, m := range cur {
 			t[i] = m.Texte
 		}
-		p := Phrase{Texte: espaces.ReplaceAllString(strings.Join(t, " "), "$1 $2"), Debut: cur[0].Debut, Fin: cur[len(cur)-1].Fin}
+		p := Phrase{Texte: espaces.ReplaceAllString(strings.Join(t, " "), "$1 $2"), Debut: cur[0].Debut, Fin: cur[len(cur)-1].Fin, Mots: cur}
 		out = append(out, p)
 		cur = nil
 	}

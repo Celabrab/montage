@@ -23,7 +23,7 @@ async function mp3(x) {
 }
 onmessage = async ({ data: m }) => { try {
   await pret; const M = self.moteurREM; let r;
-  if (m.type === 'ecouter') r = JSON.parse(M.ecouter(m.pcm));
+  if (m.type === 'ecouter') r = JSON.parse(M.ecouter(m.pcm, !!m.texte));
   else if (m.type === 'caler') r = M.caler(m.t);
   else if (m.type === 'phrases') r = JSON.parse(M.phrases(JSON.stringify(m.morceaux)));
   else if (m.type === 'proposer') r = JSON.parse(M.proposer(m.duree, m.angle)) || [];

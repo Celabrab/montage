@@ -14,6 +14,7 @@ import (
 
 var niv moteur.Niveaux
 var phrases []moteur.Phrase
+var son []int16 // gardé le temps de la transcription, pour chercher les « euh »
 
 func texte(v any) any { b, _ := json.Marshal(v); return string(b) }
 
@@ -46,7 +47,10 @@ func main() {
 		for i, v := range x {
 			p[i] = int16(math.Max(-1, math.Min(1, float64(v))) * 32767)
 		}
-		niv, phrases = moteur.NiveauxPCM(p), nil
+		niv, phrases, son = moteur.NiveauxPCM(p), nil, nil
+		if len(a) > 1 && a[1].Truthy() {
+			son = p
+		}
 		return texte(niv.Decoupes())
 	})
 	fn("caler", func(a []js.Value) any { return niv.Creux(a[0].Float()-0.3, a[0].Float()+0.3) })
@@ -68,6 +72,8 @@ func main() {
 		}
 		phrases = moteur.Phrases(moteur.Lexique(tous))
 		niv.Caler(phrases)
+		niv.CalerMots(phrases, son)
+		son = nil
 		return texte(phrases)
 	})
 	fn("proposer", func(a []js.Value) any { return texte(moteur.Proposer(phrases, a[0].Float(), a[1].String(), 3)) })
