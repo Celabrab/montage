@@ -132,6 +132,7 @@ export function creerTable({ audio, changer, caler, ecouter, couper, msg }) {
 
   return {
     ouvrir(x, G0, M) { if (X != x) { X = x; D = x.length / SR; cretes(); v = [0, D]; tete = 0; } mots = M; G = G0.map(([a, b]) => ({ a, b: Math.min(b, D) })); passe = []; futur = []; sel = null; actif = true; if (G.length && tete == 0) tete = G[0].a; morceaux(); tout(); requestAnimationFrame(dessiner); },
+    ecrire(M) { mots = M; morceaux(); tout(); }, // la suite du texte est arrivée
     fermer() { if (actif) { arreter(); actif = false; } }, oublier() { this.fermer(); X = fins = gros = null; },
     tic, dessiner: redessiner, infos: () => actif && infos(), get lecture() { return enLecture; }, stop() { enLecture = false; rang = -1; },
     // morceaux à monter ; deux morceaux qui se suivent dans le son d'origine n'en font qu'un

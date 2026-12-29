@@ -103,13 +103,14 @@ func Tenus(pcm []int16, a, b, seuil float64) [][2]float64 {
 }
 
 // CalerMots place les coupes entre les mots, et ajoute les « euh » trouvés dans le son. À lancer après Caler.
-func (n Niveaux) CalerMots(ph []Phrase, pcm []int16) {
+// Les phrases avant « de » sont déjà prêtes : elles servent seulement de repère.
+func (n Niveaux) CalerMots(ph []Phrase, de int, pcm []int16) {
 	type trou struct {
 		p, k int // le son tenu se place avant le mot k de la phrase p
 		s    [2]float64
 	}
 	var tr []trou
-	for i := range ph {
+	for i := de; i < len(ph); i++ {
 		p := &ph[i]
 		for k := range p.Mots {
 			if euhEcrit.MatchString(p.Mots[k].Texte) {
@@ -151,7 +152,7 @@ func (n Niveaux) CalerMots(ph []Phrase, pcm []int16) {
 			tr = append(tr, trou{i, k, s})
 		}
 	}
-	for i := range ph {
+	for i := de; i < len(ph); i++ {
 		p := &ph[i]
 		deb := make([]float64, len(p.Mots)) // bords calés dans le creux le plus proche
 		for k, m := range p.Mots {

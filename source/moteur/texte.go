@@ -273,9 +273,16 @@ func Phrases(mots []Mot) []Phrase {
 		}
 	}
 	fermer()
+	Paragraphes(out)
+	return out
+}
+
+// Paragraphes marque les phrases qui ouvrent un paragraphe.
+func Paragraphes(out []Phrase) {
 	longueur := 0
 	for i := range out {
 		p := &out[i]
+		p.Para = false
 		if i == 0 {
 			p.Para = true
 		} else {
@@ -290,7 +297,6 @@ func Phrases(mots []Mot) []Phrase {
 		}
 		longueur += len(p.Texte)
 	}
-	return out
 }
 
 // ---------- choix des passages ----------

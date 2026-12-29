@@ -5,13 +5,13 @@ const N = 512, NB = 80, T = 141, PAS = 128;
 const TAILLES = [36000000, 34092599], TOTAL = 71052319;
 let enc, dec, joi, mots;
 const LX = [2, 2, 3, 4, 3, 2], DIM = [192, 256, 384, 512, 384, 256], TETE = [4, 4, 4, 8, 4, 4], GAUCHE = [256, 128, 64, 32, 64, 128], NOYAU = [31, 31, 15, 15, 15, 31];
-async function ouvrir(fils, suivi) {
+async function ouvrir(fils, suivi, reserve) {
   const lire = await chargeur(TOTAL, suivi), e = new Uint8Array(TAILLES[0] + TAILLES[1]);
   await lire('leger/encodeur.0', e.subarray(0, TAILLES[0])); await lire('leger/encodeur.1', e.subarray(TAILLES[0]));
   const d = await lire('leger/decodeur.onnx'), j = await lire('leger/liaison.onnx'), t = new TextDecoder().decode(await lire('leger/tokens.txt'));
   postMessage({ suivi: 1, pret: true });
   ort.env.wasm.wasmPaths = new URL('./', import.meta.url).href; ort.env.wasm.numThreads = fils;
-  const o = { executionProviders: ['wasm'], graphOptimizationLevel: 'all', enableCpuMemArena: false };
+  const o = { executionProviders: ['wasm'], graphOptimizationLevel: 'all', enableCpuMemArena: !!reserve };
   enc = await ort.InferenceSession.create(e, o); dec = await ort.InferenceSession.create(d, o); joi = await ort.InferenceSession.create(j, o);
   mots = []; for (const l of t.split('\n')) { const i = l.lastIndexOf(' '); if (i >= 0) mots[+l.slice(i + 1)] = l.slice(0, i); }
 }
@@ -56,6 +56,6 @@ async function transcrire(x) {
 }
 const LOT = 8, RETARD = .2; // ce moteur date les sons un peu tard
 onmessage = async ({ data: m }) => { try {
-  if (m.type === 'ouvrir') { let der = 0; await ouvrir(m.fils, (p, neuf) => { if (performance.now() - der > 200) { der = performance.now(); postMessage({ suivi: p, neuf }); } }); postMessage({ id: m.id, ok: true }); }
+  if (m.type === 'ouvrir') { let der = 0; await ouvrir(m.fils, (p, neuf) => { if (performance.now() - der > 200) { der = performance.now(); postMessage({ suivi: p, neuf }); } }, m.reserve); postMessage({ id: m.id, ok: true }); }
   else postMessage({ id: m.id, ...(await transcrire(m.pcm)) });
 } catch (x) { postMessage({ id: m.id, erreur: String(x && x.message || x) }); } };

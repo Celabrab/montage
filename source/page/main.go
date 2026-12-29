@@ -14,7 +14,8 @@ import (
 
 var niv moteur.Niveaux
 var phrases []moteur.Phrase
-var son []int16 // gardé le temps de la transcription, pour chercher les « euh »
+var attente []moteur.Mot // mots de la dernière phrase, peut-être pas finie
+var son []int16          // gardé le temps de la transcription, pour chercher les « euh »
 
 func texte(v any) any { b, _ := json.Marshal(v); return string(b) }
 
@@ -47,13 +48,15 @@ func main() {
 			return "[]"
 		}
 		js.CopyBytesToGo(unsafe.Slice((*byte)(unsafe.Pointer(&p[0])), 2*len(p)), js.Global().Get("Uint8Array").New(a[0].Get("buffer"), a[0].Get("byteOffset"), a[0].Get("byteLength")))
-		niv, phrases, son = moteur.NiveauxPCM(p), nil, nil
+		niv, phrases, attente, son = moteur.NiveauxPCM(p), nil, nil, nil
 		if len(a) > 1 && a[1].Truthy() {
 			son = p
 		}
 		return texte(niv.Decoupes())
 	})
 	fn("caler", func(a []js.Value) any { return niv.Creux(a[0].Float()-0.3, a[0].Float()+0.3) })
+	// phrases(morceaux, fin) : ajoute la suite du texte et rend les nouvelles phrases.
+	// Tant que ce n'est pas la fin, la dernière phrase attend la suite.
 	fn("phrases", func(a []js.Value) any {
 		var d []struct {
 			Debut, Fin, Avance float64
@@ -61,7 +64,7 @@ func main() {
 			Temps, Surs        []float64
 		}
 		json.Unmarshal([]byte(a[0].String()), &d)
-		var tous []moteur.Mot
+		tous := attente
 		for _, c := range d {
 			for _, x := range moteur.Mots(c.Tokens, c.Temps, c.Surs, c.Avance+c.Fin-c.Debut) {
 				if x.Debut >= c.Avance-0.1 {
@@ -70,11 +73,35 @@ func main() {
 				}
 			}
 		}
-		phrases = moteur.Phrases(moteur.Lexique(tous))
-		niv.Caler(phrases)
-		niv.CalerMots(phrases, son)
-		son = nil
-		return texte(phrases)
+		fin := len(a) < 2 || a[1].Truthy()
+		neuves := moteur.Phrases(moteur.Lexique(append([]moteur.Mot(nil), tous...)))
+		attente = nil
+		n, de := len(neuves), min(1, len(phrases))
+		if !fin && n > 0 {
+			n--
+			for i, m := range tous {
+				if m.Debut >= neuves[n].Debut-1e-6 {
+					attente = append(attente, tous[i:]...)
+					break
+				}
+			}
+		}
+		t := append(append([]moteur.Phrase(nil), phrases[len(phrases)-de:]...), neuves...)
+		niv.Caler(t)
+		if de == 1 { // la phrase d'avant est déjà à l'écran : sa coupe ne bouge plus
+			t[0] = phrases[len(phrases)-1]
+			if len(t) > 1 {
+				t[1].CoupeA = math.Max(t[1].CoupeA, t[0].CoupeB)
+			}
+		}
+		niv.CalerMots(t[:de+n], de, son)
+		d0 := len(phrases)
+		phrases = append(phrases, t[de:de+n]...)
+		moteur.Paragraphes(phrases)
+		if fin {
+			son = nil
+		}
+		return texte(phrases[d0:])
 	})
 	fn("proposer", func(a []js.Value) any {
 		return texte(moteur.Proposer(phrases, a[0].Float(), a[1].String(), a[2].Int()))
