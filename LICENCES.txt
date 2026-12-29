@@ -6,3 +6,6 @@ REM Montage utilise ces composants libres :
   https://github.com/Rikorose/DeepFilterNet
 - LAME, licence LGPL, paquet wasm-media-encoders (MIT). https://lame.sourceforge.io
 - Go, licence BSD. https://go.dev
+
+REM Visuels utilise ce composant libre :
+- Anton, police de caractères, The Anton Project Authors, licence SIL Open Font 1.1, paquet @fontsource/anton. https://github.com/googlefonts/AntonFont
