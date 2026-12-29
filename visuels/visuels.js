@@ -5,12 +5,13 @@ const BANDEAU = { largeur: .85, opacite: .85 }; // part de la largeur, et transp
 const MOTS_TITRE = 4;
 const SIGNATURE = "REM - L’autre Gironde 98.4 FM";
 const MENTION_IA = 'Illustration générée par IA';
-const FORMATS = { carre: ['Carré', 1500, 1500], portrait: ['Portrait', 1080, 1350], article: ['Article', 1920, 1080] };
+// Format : nom, largeur, hauteur, puis marges du haut et du bas que l'application recouvre (stories).
+const FORMATS = { carre: ['Carré', 1500, 1500], portrait: ['Portrait', 1080, 1350], article: ['Article', 1920, 1080], story: ['Story', 1080, 1920, 250, 300] };
 // Champs : [clé, nom affiché, exemple]
 const MODELES = {
   titre: { nom: 'Titre', champs: [['titre', 'Titre (bandeau bleu)', 'Ce week-end'], ['sous', 'Seconde ligne (en or)', '26 et 27 décembre']] },
   chiffre: { nom: 'Grand chiffre', champs: [['surtitre', 'Lieu ou sujet', 'Sud-Gironde - Aide contre le froid'], ['chiffre', 'Chiffre', '254'], ['titre', 'Ce que dit le chiffre', 'Foyers aidés en 2025'], ['detail', 'Précision', '92 % vivent mieux un an après'], ['bas', 'Bande jaune du bas', "L'État arrête de financer cette aide fin 2027"]] },
-  appel: { nom: 'Appel', champs: [['titre', 'Titre', 'Auditeurs, à vous !'], ['surtitre', 'Annonce du sujet (en or)', 'Le sujet du jour'], ['sujet', 'Sujet (cadre blanc)', 'Mobilisation du 17 octobre'], ['sous', 'Seconde ligne (en or)', 'Vos infos, vos photos'], ['detail', 'Consigne', 'Racontez-nous en commentaire']] },
+  appel: { nom: 'Appel', champs: [['titre', 'Sujet et lieu (bandeau bleu)', 'Incendie à Baigneaux'], ['sous', 'Ce qu’on demande (en or)', 'Appel à témoignages'], ['detail', 'Consigne, en bas (facultatif)', 'Racontez-nous en commentaire']] },
   alerte: { nom: 'Alerte', champs: [['titre', 'Titre', 'Appel aux auditeurs'], ['sous', 'Seconde ligne (en or)', 'Vos infos, vos photos'], ['detail', 'Consigne', 'Signalez en commentaire']] },
 };
 const PLACES = { haut: 'En haut', bas: 'En bas', separe: 'Titre en haut, or en bas' };
@@ -19,7 +20,7 @@ const SIGNATURES = { pastille: 'Pastille blanche', logo: 'Logo', aucune: 'Aucune
 // ---------- État ----------
 const $ = id => document.getElementById(id), c = $('c'), x = c.getContext('2d');
 const e = { format: 'carre', modele: 'titre', place: 'haut', signature: 'pastille', textes: {}, photo: null, zoom: 1, px: .5, py: .5, sombre: .1, taille: 1, ia: false, credit: '' };
-let W, H, U; // largeur, hauteur, et U = un centième du petit côté
+let W, H, U, SH, SB; // SH et SB : marges à laisser libres en haut et en bas. largeur, hauteur, et U = un centième du petit côté
 
 // ---------- Textes ----------
 // Espaces insécables, pour ne jamais laisser « ! » ou « % » seul en début de ligne.
@@ -49,6 +50,11 @@ function composer(t, taille, max, nbMax) {
   for (let n = mini; n < nbMax; n++) { const m = ajuster(t, taille, max, n); if (m.s >= taille * .62) return m; }
   return ajuster(t, taille, max, Math.max(nbMax, mini));
 }
+// Applique le curseur « Taille du texte » : f > 1 agrandit, quitte à passer sur plus de lignes.
+function composerA(t, taille, max, nbMax, f) {
+  const m = composer(t, taille, max, nbMax);
+  return f === 1 ? m : ajuster(t, m.s * f, max, f < 1 ? m.lignes.length : 9);
+}
 function ajuster(t, taille, max, voulu) {
   let s = taille, lignes;
   for (;; s *= .96) {
@@ -73,6 +79,8 @@ function lignes(m, cx, y, coul, inter) {
   m.lignes.forEach((l, i) => x.fillText(l, cx, y + inter * i + inter / 2 + m.s * .43));
 }
 
+// Titre et Appel : la photo reste visible, sans voile de couleur.
+const simple = () => e.modele === 'titre' || e.modele === 'appel';
 function fond() {
   const alerte = e.modele === 'alerte';
   if (!e.photo) {
@@ -84,7 +92,7 @@ function fond() {
   x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
   x.drawImage(e.photo, (W - L) * e.px, (H - h) * e.py, L, h);
   // Les modèles pleins de texte posent un voile de couleur sur l'image, pour rester lisibles.
-  if (e.modele !== 'titre') { x.globalAlpha = .72; x.fillStyle = alerte ? COUL.nuit : COUL.bleuFonce; x.fillRect(0, 0, W, H); x.globalAlpha = 1; }
+  if (!simple()) { x.globalAlpha = .72; x.fillStyle = alerte ? COUL.nuit : COUL.bleuFonce; x.fillRect(0, 0, W, H); x.globalAlpha = 1; }
   x.fillStyle = `rgba(0,0,0,${e.sombre})`; x.fillRect(0, 0, W, H);
 }
 
@@ -103,35 +111,42 @@ function triangle(cx, y, h) {
 }
 
 // Un empilement de blocs centrés. S'il est trop haut pour la zone, tout rétrécit ensemble.
-// bloc : { t, s (taille en U), n (lignes au plus), coul, maj, genre: 'bande' | 'boite' | 'triangle', av (espace avant) }
-function pile(blocs, haut, bas, cale) {
+// bloc : { t, s (taille en U), n (lignes au plus), coul, maj, genre: 'bande' | 'triangle', av (espace avant) }
+// Un bloc « souple » (triangle, grand chiffre) rétrécit pour laisser grandir les textes. ref : hauteur de zone à taille normale.
+function pile(blocs, haut, bas, cale, ref = bas - haut) {
   const max = W * BANDEAU.largeur;
   blocs = blocs.filter(b => b.genre === 'triangle' || b.t);
   if (!blocs.length) return;
-  let k = e.taille, faits, total;
-  for (;; k *= .96) {
-    total = 0;
+  const zone = bas - haut;
+  let faits, total;
+  const poser = (k, f, place = zone) => {
     faits = blocs.map((b, i) => {
       const av = i ? (b.av ?? 2) * U * k : 0;
-      if (b.genre === 'triangle') { const h = b.s * U * k; total += av + h; return { b, av, h }; }
+      if (b.genre === 'triangle') return { b, av, h: b.s * U * k };
       const dedans = b.genre ? U * 2.5 : 0;
-      const m = composer(b.maj === false ? b.t : b.t.toLocaleUpperCase('fr'), b.s * U * k, max - dedans * 2, b.n || 2);
-      const inter = m.s * (1.2), marge = b.genre === 'boite' ? m.s * .4 : b.genre === 'bande' ? m.s * .16 : 0;
-      const h = inter * m.lignes.length + marge * 2; total += av + h;
-      return { b, av, h, m, inter, marge, dedans };
+      const m = composerA(b.maj === false ? b.t : b.t.toLocaleUpperCase('fr'), b.s * U * k, max - dedans * 2, b.n || 2, b.souple ? Math.min(f, 1) : f);
+      const inter = m.s * 1.2, marge = b.genre === 'bande' ? m.s * .16 : 0;
+      return { b, av, h: inter * m.lignes.length + marge * 2, m, inter, marge };
     });
-    if (total <= bas - haut || k < .15) break;
-  }
+    total = faits.reduce((n, f) => n + f.av + f.h, 0);
+    const g = faits.find(f => f.b.souple);
+    if (g && f > 1 && total > place) {
+      const q = Math.max(.4, 1 - (total - place) / g.h); total -= g.h * (1 - q); g.h *= q;
+      if (g.m) { g.m.s *= q; g.inter *= q; }
+    }
+    return total <= place;
+  };
+  let k = 1; while (!poser(k, 1, ref) && k > .15) k *= .96;
+  // On retient la plus grande taille demandée qui tient dans la place disponible.
+  if (e.taille !== 1 || total > zone) for (let f = e.taille; !poser(k, f) && f > 1; f = Math.max(1, f - .02));
   let y = cale === 'haut' ? haut : cale === 'bas' ? bas - total : haut + (bas - haut - total) / 2;
   for (const f of faits) {
     y += f.av;
     if (f.b.genre === 'triangle') triangle(W / 2, y, f.h);
     else {
       if (f.b.genre) {
-        const boite = f.b.genre === 'boite';
-        x.globalAlpha = boite || !e.photo ? 1 : BANDEAU.opacite;
-        rond((W - max) / 2, y, max, f.h, U * (boite ? 4 : .6), boite ? COUL.blanc : COUL.bleu); x.globalAlpha = 1;
-        if (!boite) ombre(true, .45);
+        x.globalAlpha = e.photo ? BANDEAU.opacite : 1;
+        rond((W - max) / 2, y, max, f.h, U * .6, COUL.bleu); x.globalAlpha = 1; ombre(true, .45);
       } else if (e.photo) ombre(true, .7);
       lignes(f.m, W / 2, y + f.marge, f.b.coul, f.inter); ombre(false);
     }
@@ -160,35 +175,38 @@ function mention(basY, coul) {
 const aMention = () => e.ia || !!e.credit.trim();
 
 function dessiner() {
-  const [, w, h] = FORMATS[e.format]; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-  W = w; H = h; U = Math.min(w, h) / 100;
+  const [, w, h, sh = 0, sb = 0] = FORMATS[e.format]; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  W = w; H = h; SH = sh; SB = sb; U = Math.min(w, h) / 100;
   fond();
-  const t = texte, pied = U * (aMention() ? 6.2 : 4.5), hs = hSign();
-  if (e.modele === 'titre') {
+  const t = texte, pied = SB + U * (aMention() ? 6.2 : 4.5), hs = hSign();
+  if (simple()) {
     const dessus = H - pied - hs - (hs ? U * 3 : 0);
-    const haut = U * 4.5, titre = { t: t('titre'), s: 10.5, n: 3, coul: COUL.blanc, genre: 'bande' }, or = { t: t('sous'), s: 7.2, n: 2, coul: COUL.or, av: 1.2 };
-    if (e.place === 'separe') { const milieu = haut + (dessus - haut) * .6; pile([titre], haut, milieu, 'haut'); pile([or], milieu, dessus, 'bas'); }
-    else pile([titre, or], haut, dessus, e.place);
-    signer(H - pied); mention(H - U * 2, COUL.blanc);
+    const haut = SH + U * 4.5, titre = { t: t('titre'), s: 10.5, n: 3, coul: COUL.blanc, genre: 'bande' }, or = { t: t('sous'), s: 7.2, n: 2, coul: COUL.or, av: 1.2 };
+    const consigne = { t: e.modele === 'appel' ? t('detail') : '', s: 5.4, n: 2, coul: COUL.blanc, maj: false, av: 1 };
+    if (e.place === 'bas') pile([titre, or, consigne], haut, dessus, 'bas');
+    else {
+      const separe = e.place === 'separe', milieu = haut + (dessus - haut) * (separe ? .6 : consigne.t ? .78 : 1);
+      pile(separe ? [titre] : [titre, or], haut, milieu, 'haut'); pile(separe ? [or, consigne] : [consigne], milieu, dessus, 'bas');
+    }
+    signer(H - pied); mention(H - SB - U * 2, COUL.blanc);
   } else if (e.modele === 'chiffre') {
-    const bas = t('bas'); let hb = 0, m;
+    const bas = t('bas'); let hb = 0, hb1 = 0, m;
     if (bas) {
-      m = composer(bas.toLocaleUpperCase('fr'), 5.6 * U * Math.min(e.taille, 1.1), Math.min(W * .9, U * 150), 2);
-      hb = m.s * 1.25 * m.lignes.length + U * 3 + hs + (hs ? U * 1.5 : 0) + (aMention() ? U * 5 : U * 2.5);
+      const compose = f => composerA(bas.toLocaleUpperCase('fr'), 5.6 * U, Math.min(W * .9, U * 150), 2, f), m1 = compose(1);
+      m = compose(Math.min(e.taille, 1.4)); hb1 = (m.s * m.lignes.length - m1.s * m1.lignes.length) * 1.25; // place prise en plus par la bande
+      hb = m.s * 1.25 * m.lignes.length + U * 3 + hs + (hs ? U * 1.5 : 0) + (aMention() ? U * 5 : U * 2.5) + SB;
       x.fillStyle = COUL.or; x.fillRect(0, H - hb, W, hb);
       lignes(m, W / 2, H - hb + U * 2, COUL.noir, m.s * 1.25);
     }
-    const p = bas ? (aMention() ? U * 5 : U * 2.8) : pied;
-    pile([{ t: t('surtitre'), s: 5.2, n: 2, coul: COUL.blanc }, { t: t('chiffre'), s: 44, n: 1, coul: COUL.blanc, av: 0 }, { t: t('titre'), s: 8.5, n: 2, coul: COUL.blanc, av: 0 }, { t: t('detail'), s: 5.6, n: 2, coul: COUL.blanc, maj: false, av: 1 }], U * 4, H - (bas ? hb : pied + hs) - U * 3, 'centre');
-    signer(H - p); mention(H - U * 1.8, bas ? COUL.noir : COUL.blanc);
-  } else if (e.modele === 'appel') {
-    pile([{ t: t('titre'), s: 17, n: 2, coul: COUL.blanc }, { t: t('surtitre'), s: 5.4, n: 1, coul: COUL.or }, { t: t('sujet'), s: 9.5, n: 2, coul: '#0b2340', genre: 'boite', maj: false, av: 1.2 }, { t: t('sous'), s: 6.2, n: 2, coul: COUL.or, av: 3 }, { t: t('detail'), s: 4.4, n: 2, coul: COUL.blanc, maj: false, av: .6 }], U * 5, H - pied - hs - U * 3, 'centre');
-    signer(H - pied); mention(H - U * 2, COUL.blanc);
+    const p = bas ? SB + (aMention() ? U * 5 : U * 2.8) : pied;
+    const finC = H - (bas ? hb : pied + hs) - U * 3;
+    pile([{ t: t('surtitre'), s: 5.2, n: 2, coul: COUL.blanc }, { t: t('chiffre'), s: 44, n: 1, souple: true, coul: COUL.blanc, av: 0 }, { t: t('titre'), s: 8.5, n: 2, coul: COUL.blanc, av: 0 }, { t: t('detail'), s: 5.6, n: 2, coul: COUL.blanc, maj: false, av: 1 }], SH + U * 4, finC, 'centre', finC + hb1 - SH - U * 4);
+    signer(H - p); mention(H - SB - U * 1.8, bas ? COUL.noir : COUL.blanc);
   } else {
     const r = U * 8; rayures(0, r); rayures(H - r, r);
-    const p = r + U * (aMention() ? 5 : 3.5);
-    pile([{ genre: 'triangle', s: 34 }, { t: t('titre'), s: 15, n: 2, coul: COUL.blanc, av: 3 }, { t: t('sous'), s: 8, n: 2, coul: COUL.or, av: 1 }, { t: t('detail'), s: 5, n: 2, coul: COUL.blanc, maj: false, av: 1 }], r + U * 4, H - p - hs - U * 3, 'centre');
-    signer(H - p); mention(H - r - U * 1.6, COUL.blanc);
+    const bord = Math.max(r, SB), p = bord + U * (aMention() ? 5 : 3.5);
+    pile([{ genre: 'triangle', s: 34, souple: true }, { t: t('titre'), s: 15, n: 2, coul: COUL.blanc, av: 3 }, { t: t('sous'), s: 8, n: 2, coul: COUL.or, av: 1 }, { t: t('detail'), s: 5, n: 2, coul: COUL.blanc, maj: false, av: 1 }], Math.max(r, SH) + U * 4, H - p - hs - U * 3, 'centre');
+    signer(H - p); mention(H - bord - U * 1.6, COUL.blanc);
   }
   if (exemple()) { x.save(); x.globalAlpha = .55; x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.restore(); }
 }
@@ -199,7 +217,7 @@ function verifier() {
   if (/radio[\s-]+entre[\s-]+deux[\s-]+mers/i.test(tout)) a.push('« Radio Entre-Deux-Mers » est l’ancien nom. Écris « REM ».');
   if (/[—–]/.test(tout)) a.push('Pas de tiret long dans les publications. Mets un tiret court ou un point.');
   const mots = (e.textes.titre || '').split(/\s+/).filter(m => /[\p{L}\p{N}]/u.test(m)).length;
-  if (e.modele === 'titre' && mots > MOTS_TITRE) a.push(`Titre de ${mots} mots : la charte en prévoit ${MOTS_TITRE} au plus. Mets le reste dans la seconde ligne.`);
+  if (simple() && mots > MOTS_TITRE) a.push(`Titre de ${mots} mots : la charte en prévoit ${MOTS_TITRE} au plus. Mets le reste dans la seconde ligne.`);
   if (e.photo && !e.ia && !e.credit.trim()) a.push('Indique le crédit de la photo, ou coche « Illustration générée par IA ».');
   if (e.signature === 'aucune') a.push('Le visuel n’est pas signé REM.');
   $('alertes').replaceChildren(...a.map(m => Object.assign(document.createElement('li'), { textContent: m }))); $('alertes').hidden = !a.length;
@@ -213,7 +231,7 @@ function maj() {
     c.classList.toggle('photo', !!e.photo); c.style.touchAction = e.photo ? 'none' : '';
     $('aide').textContent = exemple() ? 'Exemple : choisis une image ou écris ton texte.' : e.photo ? 'Glisse l’image pour la recadrer.' : '';
     $('cadre').hidden = $('b-retirer').hidden = !e.photo; $('b-photo').textContent = e.photo ? "Changer l'image" : 'Choisir une image';
-    $('place').hidden = e.modele !== 'titre';
+    $('place').hidden = !simple();
   });
 }
 
