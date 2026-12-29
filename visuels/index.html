@@ -23,6 +23,7 @@ h2{color:var(--bleu);font-size:17px;font-weight:600;margin:0 0 8px}
 .choix{display:flex;flex-wrap:wrap;gap:8px}.choix button{flex:1 1 auto;padding:7px 10px}.choix [aria-pressed=true]{background:var(--bleu);color:#fff}
 .champ{display:block;margin:0 0 10px;font-size:14.5px}.champ textarea,.champ input[type=text]{display:block;width:100%;font:inherit;font-size:16px;padding:8px 10px;margin-top:3px;border:1px solid #9fb3c5;border-radius:4px;color:inherit;background:#fff;resize:vertical}
 input[type=range]{display:block;width:100%;accent-color:var(--bleu)}
+.texte{margin-bottom:16px}.texte .champ{margin:0 0 4px}.reglage{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--gris)}
 .coche{display:flex;gap:9px;align-items:center;margin:10px 0;cursor:pointer}.coche input{width:18px;height:18px;accent-color:var(--bleu)}
 .note{color:var(--gris);font-size:14px;margin:6px 0 0}
 #alertes{margin:0 0 14px;padding:10px 14px 10px 30px;background:#fdf0cd;border-left:4px solid var(--or);font-size:15px}
@@ -42,7 +43,7 @@ input[type=range]{display:block;width:100%;accent-color:var(--bleu)}
 <div class="bloc"><h2>3. Le modèle</h2><div class="choix" id="modeles"></div></div>
 <div class="bloc"><h2>4. Les textes</h2><div id="champs"></div>
 <div id="place"><span class="champ" style="margin-bottom:4px">Place du titre</span><div class="choix" id="places" style="margin-bottom:12px"></div></div>
-<label class="champ">Taille du texte<input type="range" id="taille" min="0.6" max="1.8" step="0.02" value="1"></label></div>
+<p class="note">Double-clic sur un curseur : retour à la taille normale.</p></div>
 <div class="bloc"><h2>5. La signature</h2><div class="choix" id="signatures"></div>
 <label class="coche"><input type="checkbox" id="ia"> Illustration générée par IA</label>
 <label class="champ" id="l-credit">Crédit de la photo<input type="text" id="credit" placeholder="Photo : nom de l'auteur ou de l'autrice"></label></div>

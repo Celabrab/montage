@@ -19,18 +19,21 @@ const SIGNATURES = { pastille: 'Pastille blanche', logo: 'Logo', aucune: 'Aucune
 
 // ---------- État ----------
 const $ = id => document.getElementById(id), c = $('c'), x = c.getContext('2d');
-const e = { format: 'carre', modele: 'titre', place: 'haut', signature: 'pastille', textes: {}, photo: null, zoom: 1, px: .5, py: .5, sombre: .1, taille: 1, ia: false, credit: '' };
+const e = { format: 'carre', modele: 'titre', place: 'haut', signature: 'pastille', textes: {}, photo: null, zoom: 1, px: .5, py: .5, sombre: .1, tailles: {}, ia: false, credit: '' };
 let W, H, U, SH, SB; // SH et SB : marges à laisser libres en haut et en bas. largeur, hauteur, et U = un centième du petit côté
 
 // ---------- Textes ----------
 // Espaces insécables, pour ne jamais laisser « ! » ou « % » seul en début de ligne.
-const propre = t => t.replace(/[ \u00a0\u202f]+([!?:;»%€])/g, '\u00a0$1').replace(/«[ \u00a0\u202f]*/g, '«\u00a0').replace(/(\d) (?=\d{3}(?!\d))/g, '$1\u00a0').replace(/(\d) (?=h\b)/gi, '$1\u00a0').replace(/'/g, '’').trim();
+// « week end » reste d'un seul tenant, même écrit sans tiret.
+const propre = t => t.replace(/week[ -]end/gi, m => m.replace(' ', '\u00a0')).replace(/[ \u00a0\u202f]+([!?:;»%€])/g, '\u00a0$1').replace(/«[ \u00a0\u202f]*/g, '«\u00a0').replace(/(\d) (?=\d{3}(?!\d))/g, '$1\u00a0').replace(/(\d) (?=h\b)/gi, '$1\u00a0').replace(/'/g, '’').trim();
 const vide = () => MODELES[e.modele].champs.every(([k]) => !(e.textes[k] || '').trim());
 const exemple = () => vide() && !e.photo;
 function texte(k) {
   if (exemple()) return propre(MODELES[e.modele].champs.find(f => f[0] === k)[2]);
   return propre(e.textes[k] || '');
 }
+// Taille choisie pour un texte, modèle par modèle : 1 est la taille normale.
+const cleTaille = k => `${e.modele}.${k}`, tailleDe = k => e.tailles[cleTaille(k)] ?? 1;
 const police = s => { x.font = `${s}px Anton`; };
 function couper(t, max) {
   const lignes = [];
@@ -119,26 +122,27 @@ function pile(blocs, haut, bas, cale, ref = bas - haut) {
   if (!blocs.length) return;
   const zone = bas - haut;
   let faits, total;
-  const poser = (k, f, place = zone) => {
+  const poser = (k, part, place = zone) => {
     faits = blocs.map((b, i) => {
       const av = i ? (b.av ?? 2) * U * k : 0;
       if (b.genre === 'triangle') return { b, av, h: b.s * U * k };
       const dedans = b.genre ? U * 2.5 : 0;
-      const m = composerA(b.maj === false ? b.t : b.t.toLocaleUpperCase('fr'), b.s * U * k, max - dedans * 2, b.n || 2, b.souple ? Math.min(f, 1) : f);
+      const m = composerA(b.maj === false ? b.t : b.t.toLocaleUpperCase('fr'), b.s * U * k, max - dedans * 2, b.n || 2, part === null ? 1 : b.f > 1 ? 1 + (b.f - 1) * part : b.f);
       const inter = m.s * 1.2, marge = b.genre === 'bande' ? m.s * .16 : 0;
       return { b, av, h: inter * m.lignes.length + marge * 2, m, inter, marge };
     });
     total = faits.reduce((n, f) => n + f.av + f.h, 0);
-    const g = faits.find(f => f.b.souple);
-    if (g && f > 1 && total > place) {
+    const g = faits.find(f => f.b.souple && !(f.b.f > 1));
+    if (g && part !== null && total > place) {
       const q = Math.max(.4, 1 - (total - place) / g.h); total -= g.h * (1 - q); g.h *= q;
       if (g.m) { g.m.s *= q; g.inter *= q; }
     }
     return total <= place;
   };
-  let k = 1; while (!poser(k, 1, ref) && k > .15) k *= .96;
-  // On retient la plus grande taille demandée qui tient dans la place disponible.
-  if (e.taille !== 1 || total > zone) for (let f = e.taille; !poser(k, f) && f > 1; f = Math.max(1, f - .02));
+  let k = 1; while (!poser(k, null, ref) && k > .15) k *= .96;
+  // Les agrandissements demandés sont réduits ensemble, juste assez pour tenir dans la place disponible.
+  for (let part = 1; !poser(k, part) && part > 0; part = Math.max(0, part - .02));
+  while (total > zone && k > .15) { k *= .96; poser(k, 0); }
   let y = cale === 'haut' ? haut : cale === 'bas' ? bas - total : haut + (bas - haut - total) / 2;
   for (const f of faits) {
     y += f.av;
@@ -181,8 +185,8 @@ function dessiner() {
   const t = texte, pied = SB + U * (aMention() ? 6.2 : 4.5), hs = hSign();
   if (simple()) {
     const dessus = H - pied - hs - (hs ? U * 3 : 0);
-    const haut = SH + U * 4.5, titre = { t: t('titre'), s: 10.5, n: 3, coul: COUL.blanc, genre: 'bande' }, or = { t: t('sous'), s: 7.2, n: 2, coul: COUL.or, av: 1.2 };
-    const consigne = { t: e.modele === 'appel' ? t('detail') : '', s: 5.4, n: 2, coul: COUL.blanc, maj: false, av: 1 };
+    const haut = SH + U * 4.5, titre = { t: t('titre'), f: tailleDe('titre'), s: 10.5, n: 3, coul: COUL.blanc, genre: 'bande' }, or = { t: t('sous'), f: tailleDe('sous'), s: 7.2, n: 2, coul: COUL.or, av: 1.2 };
+    const consigne = { t: e.modele === 'appel' ? t('detail') : '', f: tailleDe('detail'), s: 5.4, n: 2, coul: COUL.blanc, maj: false, av: 1 };
     if (e.place === 'bas') pile([titre, or, consigne], haut, dessus, 'bas');
     else {
       const separe = e.place === 'separe', milieu = haut + (dessus - haut) * (separe ? .6 : consigne.t ? .78 : 1);
@@ -193,19 +197,19 @@ function dessiner() {
     const bas = t('bas'); let hb = 0, hb1 = 0, m;
     if (bas) {
       const compose = f => composerA(bas.toLocaleUpperCase('fr'), 5.6 * U, Math.min(W * .9, U * 150), 2, f), m1 = compose(1);
-      m = compose(Math.min(e.taille, 1.4)); hb1 = (m.s * m.lignes.length - m1.s * m1.lignes.length) * 1.25; // place prise en plus par la bande
+      m = compose(Math.min(tailleDe('bas'), 1.4)); hb1 = (m.s * m.lignes.length - m1.s * m1.lignes.length) * 1.25; // place prise en plus par la bande
       hb = m.s * 1.25 * m.lignes.length + U * 3 + hs + (hs ? U * 1.5 : 0) + (aMention() ? U * 5 : U * 2.5) + SB;
       x.fillStyle = COUL.or; x.fillRect(0, H - hb, W, hb);
       lignes(m, W / 2, H - hb + U * 2, COUL.noir, m.s * 1.25);
     }
     const p = bas ? SB + (aMention() ? U * 5 : U * 2.8) : pied;
     const finC = H - (bas ? hb : pied + hs) - U * 3;
-    pile([{ t: t('surtitre'), s: 5.2, n: 2, coul: COUL.blanc }, { t: t('chiffre'), s: 44, n: 1, souple: true, coul: COUL.blanc, av: 0 }, { t: t('titre'), s: 8.5, n: 2, coul: COUL.blanc, av: 0 }, { t: t('detail'), s: 5.6, n: 2, coul: COUL.blanc, maj: false, av: 1 }], SH + U * 4, finC, 'centre', finC + hb1 - SH - U * 4);
+    pile([{ t: t('surtitre'), f: tailleDe('surtitre'), s: 5.2, n: 2, coul: COUL.blanc }, { t: t('chiffre'), f: tailleDe('chiffre'), s: 44, n: 1, souple: true, coul: COUL.blanc, av: 0 }, { t: t('titre'), f: tailleDe('titre'), s: 8.5, n: 2, coul: COUL.blanc, av: 0 }, { t: t('detail'), f: tailleDe('detail'), s: 5.6, n: 2, coul: COUL.blanc, maj: false, av: 1 }], SH + U * 4, finC, 'centre', finC + hb1 - SH - U * 4);
     signer(H - p); mention(H - SB - U * 1.8, bas ? COUL.noir : COUL.blanc);
   } else {
     const r = U * 8; rayures(0, r); rayures(H - r, r);
     const bord = Math.max(r, SB), p = bord + U * (aMention() ? 5 : 3.5);
-    pile([{ genre: 'triangle', s: 34, souple: true }, { t: t('titre'), s: 15, n: 2, coul: COUL.blanc, av: 3 }, { t: t('sous'), s: 8, n: 2, coul: COUL.or, av: 1 }, { t: t('detail'), s: 5, n: 2, coul: COUL.blanc, maj: false, av: 1 }], Math.max(r, SH) + U * 4, H - p - hs - U * 3, 'centre');
+    pile([{ genre: 'triangle', s: 34, souple: true }, { t: t('titre'), f: tailleDe('titre'), s: 15, n: 2, coul: COUL.blanc, av: 3 }, { t: t('sous'), f: tailleDe('sous'), s: 8, n: 2, coul: COUL.or, av: 1 }, { t: t('detail'), f: tailleDe('detail'), s: 5, n: 2, coul: COUL.blanc, maj: false, av: 1 }], Math.max(r, SH) + U * 4, H - p - hs - U * 3, 'centre');
     signer(H - p); mention(H - bord - U * 1.6, COUL.blanc);
   }
   if (exemple()) { x.save(); x.globalAlpha = .55; x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.restore(); }
@@ -247,11 +251,15 @@ function boutons(id, liste, cle, apres) {
 function champs() {
   $('champs').replaceChildren(...MODELES[e.modele].champs.map(([k, nom, ex]) => {
     const l = document.createElement('label'), z = document.createElement('textarea'); l.className = 'champ'; l.textContent = nom;
-    z.rows = 1; z.placeholder = ex; z.value = e.textes[k] || ''; z.dataset.cle = k; z.oninput = () => { e.textes[k] = z.value; z.rows = Math.min(4, z.value.split('\n').length); maj(); }; l.append(z); return l;
+    z.rows = 1; z.placeholder = ex; z.value = e.textes[k] || ''; z.dataset.cle = k; z.oninput = () => { e.textes[k] = z.value; z.rows = Math.min(4, z.value.split('\n').length); maj(); }; l.append(z);
+    const g = document.createElement('div'), n = document.createElement('label'), q = document.createElement('input'); g.className = 'texte'; n.className = 'reglage'; n.textContent = 'Taille';
+    Object.assign(q, { type: 'range', min: .5, max: 1.8, step: .02, value: tailleDe(k) }); q.setAttribute('aria-label', `Taille : ${nom}`);
+    q.oninput = () => { e.tailles[cleTaille(k)] = +q.value; maj(); }; q.ondblclick = () => { q.value = 1; q.oninput(); };
+    n.append(q); g.append(l, n); return g;
   }));
 }
 boutons('formats', FORMATS, 'format'); boutons('modeles', MODELES, 'modele', champs); boutons('places', PLACES, 'place'); boutons('signatures', SIGNATURES, 'signature'); champs();
-for (const k of ['zoom', 'sombre', 'taille']) $(k).oninput = ev => { e[k] = +ev.target.value; maj(); };
+for (const k of ['zoom', 'sombre']) $(k).oninput = ev => { e[k] = +ev.target.value; maj(); };
 $('ia').onchange = ev => { e.ia = ev.target.checked; maj(); };
 $('credit').oninput = ev => { e.credit = ev.target.value; maj(); };
 const dire = t => { $('msg').textContent = t; };
