@@ -93,7 +93,7 @@ function fond() {
   else { const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, COUL.bleu); g.addColorStop(1, COUL.bleuFonce); x.fillStyle = g; }
   x.fillRect(0, 0, W, H);
   if (!e.photo) return;
-  const [L, h] = tailleImage(), X = (W - L) * e.px, Y = (H - h) * e.py;
+  const [L, h] = tailleImage(), X = (W - L) * (deborde(L, W) ? e.px : .5), Y = (H - h) * (deborde(h, H) ? e.py : .5);
   x.fillStyle = '#fff'; x.fillRect(X, Y, L, h);
   x.drawImage(e.photo, X, Y, L, h);
   // Les modèles pleins de texte posent un voile de couleur sur l'image, pour rester lisibles.
@@ -101,6 +101,9 @@ function fond() {
   x.fillStyle = `rgba(0,0,0,${e.sombre})`; x.fillRect(X, Y, L, h);
 }
 // « Remplir » couvre tout le format ; « Image entière » montre tout et laisse du vide autour.
+// L'image ne se déplace que dans le sens où elle dépasse. Là où il y a du vide, elle reste centrée.
+const deborde = (image, format) => image - format > 1;
+const mobile = () => { const [L, h] = tailleImage(); return deborde(L, W) || deborde(h, H); };
 function tailleImage() {
   const k = Math[e.cadrage === 'entiere' ? 'min' : 'max'](W / e.photo.width, H / e.photo.height) * e.zoom;
   return [e.photo.width * k, e.photo.height * k];
@@ -239,8 +242,8 @@ function maj() {
   prevu = requestAnimationFrame(() => {
     prevu = 0; dessiner(); verifier();
     $('b-enr').disabled = $('b-copier').disabled = exemple();
-    c.classList.toggle('photo', !!e.photo); c.style.touchAction = e.photo ? 'none' : '';
-    $('aide').textContent = exemple() ? 'Exemple : choisis une image ou écris ton texte.' : e.photo ? `Glisse l’image pour la ${e.cadrage === 'entiere' ? 'déplacer' : 'recadrer'}.` : '';
+    const glisse = !!e.photo && mobile(); c.classList.toggle('photo', glisse); c.style.touchAction = glisse ? 'none' : '';
+    $('aide').textContent = exemple() ? 'Exemple : choisis une image ou écris ton texte.' : glisse ? 'Glisse l’image pour la recadrer.' : '';
     $('cadre').hidden = $('b-retirer').hidden = !e.photo; $('b-photo').textContent = e.photo ? "Changer l'image" : 'Choisir une image';
     $('b-vide').hidden = e.cadrage !== 'entiere' || e.modele === 'alerte'; $('place').hidden = !simple();
   });
@@ -300,7 +303,7 @@ addEventListener('paste', ev => { const f = [...ev.clipboardData.files].find(f =
 // Recadrage : à la souris, au doigt ou avec les flèches du clavier.
 function bouger(dx, dy) {
   const [L, h] = tailleImage(), mx = W - L, my = H - h, borne = v => Math.min(1, Math.max(0, v));
-  if (Math.abs(mx) > 1) e.px = borne(e.px + dx / mx); if (Math.abs(my) > 1) e.py = borne(e.py + dy / my); maj();
+  if (deborde(L, W)) e.px = borne(e.px + dx / mx); if (deborde(h, H)) e.py = borne(e.py + dy / my); maj();
 }
 let pris = null;
 c.onpointerdown = ev => { if (e.photo) { pris = [ev.clientX, ev.clientY]; c.setPointerCapture(ev.pointerId); } };
