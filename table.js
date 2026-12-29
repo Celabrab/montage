@@ -1,5 +1,6 @@
 // Table de montage : dessin du son, zoom, sélection, coupes, morceaux dans l'ordre voulu. Le son d'origine n'est jamais modifié.
 const SR = 48000, PAS = 240, GROS = 16, $ = i => document.getElementById(i), REGLE = 22;
+const DOIGT = matchMedia('(pointer:coarse)').matches; // écran tactile : on parle du doigt
 const borne = (x, a, b) => Math.max(a, Math.min(b, x));
 export const heure = s => Math.floor(Math.max(0, s) / 60) + ':' + (Math.max(0, s) % 60).toFixed(1).padStart(4, '0').replace('.', ',').replace(/^60,0$/, '59,9');
 const long = s => s < 59.95 ? s.toFixed(1).replace('.', ',') + ' s' : Math.floor(Math.round(s) / 60) + ' min ' + String(Math.round(s) % 60).padStart(2, '0');
@@ -46,7 +47,7 @@ export function creerTable({ audio, changer, caler, ecouter, couper, msg }) {
   let prevu = 0; const redessiner = () => { if (!prevu) prevu = requestAnimationFrame(() => { prevu = 0; dessiner(); }); };
   function infos() {
     $('t-tete').textContent = heure(tete); $('t-rien').hidden = !!sel; $('t-choix').hidden = !sel; if (sel) $('t-sel').textContent = `Passage choisi : de ${heure(sel[0])} à ${heure(sel[1])}, ${long(sel[1] - sel[0])}`;
-    const K = J(), n = sel && nature(); $('t-entier').disabled = total() > D - .1; $('t-garder').textContent = { seul: 'Garder ce passage', ajout: 'Ajouter ce passage au montage', que: 'Ne garder que ce passage', deja: 'Ce passage est tout ton montage' }[n] || ''; $('t-garder').disabled = n == 'deja'; $('t-vsel').disabled = !sel; $('t-annuler').disabled = !passe.length; $('t-retablir').disabled = !futur.length; $('t-lire').textContent = enLecture && !audio.paused ? 'Pause' : 'Écouter le montage'; $('t-lire').classList.toggle('pi-pause', enLecture && !audio.paused); $('t-lire').disabled = !K.length; $('t-couper').disabled = !G.some(p => tete > p.a + .02 && tete < p.b - .02);
+    const K = J(), n = sel && nature(); $('t-entier').disabled = total() > D - .1; $('t-garder').textContent = { seul: 'Garder ce passage', ajout: 'Ajouter ce passage au montage', que: 'Ne garder que ce passage', deja: 'Ce passage est tout ton montage' }[n] || ''; $('t-garder').disabled = n == 'deja'; $('t-vsel').disabled = !sel; $('t-annuler').disabled = !passe.length; $('t-retablir').disabled = !futur.length; $('t-lire').textContent = enLecture && !audio.paused ? 'Pause' : 'Écouter le montage'; $('t-lire').classList.toggle('pi-pause', enLecture && !audio.paused); $('t-lire').disabled = !K.length; $('t-couper').textContent = sel ? 'Couper ce passage' : 'Couper en deux ici'; $('t-oucoupe').hidden = !!sel; $('t-couper').disabled = !sel && !G.some(p => tete > p.a + .02 && tete < p.b - .02);
   }
   const couvert = ([a, b]) => { let t = a; for (const p of J().sort((x, y) => x.a - y.a)) if (p.a <= t + .01 && p.b > t) t = p.b; return t >= b - .01; };
   // Ce que fait « Garder » : le premier passage remplace tout le son, les suivants s'ajoutent.
@@ -71,9 +72,10 @@ export function creerTable({ audio, changer, caler, ecouter, couper, msg }) {
   const A = {
     lire() { if (enLecture && !audio.paused) return arreter(); couper(); if (tete >= D - .05) tete = 0; let i = G.findIndex(p => !p.off && tete >= p.a - .001 && tete < p.b - .03); if (i < 0 && J().length) { const s = G.map((p, k) => [p.a, k]).filter(q => !G[q[1]].off && q[0] >= tete).sort((x, y) => x[0] - y[0])[0]; i = s ? s[1] : G.findIndex(p => !p.off); tete = G[i].a; } rang = i; enLecture = true; audio.currentTime = tete; audio.play().catch(() => {}); tout(); },
     ecsel() { if (!sel) return; const joue = !audio.paused; arreter(); if (!joue) ecouter(sel[0], sel[1], $('t-ecsel')); },
-    couper() { const i = G.findIndex(p => tete > p.a + .02 && tete < p.b - .02); if (i < 0) return msg('Clique d\'abord sur le dessin, là où tu veux couper.'); const t = tete; faire(() => G.splice(i, 1, { ...G[i], b: t }, { ...G[i], a: t })); },
-    oter() { if (!sel) return msg('Choisis d\'abord un passage : glisse sur le dessin avec la souris.'); const s = sel; if (!J().some(p => Math.min(p.b, s[1]) - Math.max(p.a, s[0]) > .01)) return msg('Ce passage est déjà hors de ton montage : seul le jaune sera joué. Pour partir du son entier, clique sur « Reprendre tout le son ».', 8000); faire(() => retirer(...s)); sel = null; tete = s[0]; tout(); msg('Passage supprimé. « Annuler » le remet.'); },
-    seul() { if (!sel) return msg('Choisis d\'abord un passage : glisse sur le dessin avec la souris.'); const [a, b] = sel; faire(() => { const g = J().map(p => ({ a: Math.max(a, p.a), b: Math.min(b, p.b) })).filter(p => p.b - p.a > .02); G = g.length && couvert(sel) ? g : [{ a, b }]; }); sel = null; tout(); },
+    ciseaux: () => sel ? A.oter() : A.couper(),
+    couper() { const i = G.findIndex(p => tete > p.a + .02 && tete < p.b - .02); if (i < 0) return msg((DOIGT ? 'Touche' : 'Clique') + ' d\'abord le dessin, là où tu veux couper.'); const t = tete; faire(() => G.splice(i, 1, { ...G[i], b: t }, { ...G[i], a: t })); },
+    oter() { if (!sel) return msg('Choisis d\'abord un passage : ' + (DOIGT ? 'pose le doigt sur le dessin et glisse.' : 'glisse sur le dessin avec la souris.')); const s = sel; if (!J().some(p => Math.min(p.b, s[1]) - Math.max(p.a, s[0]) > .01)) return msg('Ce passage est déjà hors de ton montage : seul le jaune sera joué. Pour partir du son entier, choisis « Reprendre tout le son ».', 8000); faire(() => retirer(...s)); sel = null; tete = s[0]; tout(); msg('Passage supprimé. « Annuler » le remet.'); },
+    seul() { if (!sel) return msg('Choisis d\'abord un passage : ' + (DOIGT ? 'pose le doigt sur le dessin et glisse.' : 'glisse sur le dessin avec la souris.')); const [a, b] = sel; faire(() => { const g = J().map(p => ({ a: Math.max(a, p.a), b: Math.min(b, p.b) })).filter(p => p.b - p.a > .02); G = g.length && couvert(sel) ? g : [{ a, b }]; }); sel = null; tout(); },
     remettre() { if (!sel || couvert(sel)) return; let [a, b] = sel; faire(() => { retirer(a, b); let i = -1, m = -1; G.forEach((p, k) => { if (p.b <= a + .03 && p.b > m) { m = p.b; i = k; } }); const n = { a, b }; if (i >= 0 && a - G[i].b < .03 && !G[i].off) { n.a = G[i].a; G.splice(i, 1); i--; } if (G[i + 1] && !G[i + 1].off && Math.abs(G[i + 1].a - b) < .03) { n.b = G[i + 1].b; G.splice(i + 1, 1); } G.splice(i + 1, 0, n); }); sel = null; tout(); },
     entier() { faire(() => { G = [{ a: 0, b: D }]; }); sel = null; tout(); },
     garder() { if (!sel) return A.seul(); const n = nature(); if (n == 'deja') return; const [a, b] = sel; if (n == 'ajout') A.remettre(); else A.seul(); msg(n == 'ajout' ? 'Passage ajouté à ton montage.' : 'Ton montage ne garde que ce passage. Choisis-en un autre pour l\'ajouter.'); },
@@ -83,7 +85,7 @@ export function creerTable({ audio, changer, caler, ecouter, couper, msg }) {
     aide: () => { $('t-aide').open = !$('t-aide').open; if ($('t-aide').open) $('t-aide').scrollIntoView({ block: 'nearest' }); }, rien: () => { sel = null; tout(); }, integral: () => { sel = [0, D]; tout(); },
   };
   function arreter() { if (enLecture) { enLecture = false; rang = -1; } couper(); infos(); }
-  function vueDe(a, L) { L = borne(L, Math.min(.3, D), D); a = borne(a, 0, D - L); v = [a, a + L]; }
+  function vueDe(a, L) { if (!isFinite(a) || !isFinite(L)) return; L = borne(L, Math.min(.3, D), D); a = borne(a, 0, D - L); v = [a, a + L]; }
   function zoomer(k, x) { const c = x ?? (tete >= v[0] && tete <= v[1] ? tete : (v[0] + v[1]) / 2), r = (c - v[0]) / (v[1] - v[0]), L = borne((v[1] - v[0]) * k, Math.min(.3, D), D); vueDe(c - r * L, L); tout(); }
   function cadrer(a, b) { const m = Math.max(.15, (b - a) * .12); vueDe(a - m, b - a + 2 * m); }
   function voir(t) { if (t < v[0] || t > v[1]) vueDe(t - (v[1] - v[0]) * .1, v[1] - v[0]); }
@@ -94,14 +96,15 @@ export function creerTable({ audio, changer, caler, ecouter, couper, msg }) {
   }
 
   // ---------- souris et doigts ----------
-  const doigts = new Map(); let geste = null, dernier = 0;
+  const doigts = new Map(); let geste = null, dernier = 0, selAvant = null;
   const ou = e => borne(e.clientX - toile.getBoundingClientRect().left, -60, large() + 60);
   function bord(x, y, tol) { if (sel) for (const k of [0, 1]) if (Math.abs(px(sel[k]) - x) < tol + 3) return { t: 'sel', k }; if (y > REGLE) { let o = null, m = tol; G.forEach((p, i) => { for (const c of ['a', 'b']) { const d = Math.abs(px(p[c]) - x); if (d < m) { m = d; o = { t: 'piece', i, c }; } } }); return o; } return null; }
-  toile.onpointerdown = e => { if (e.button > 0) return; toile.setPointerCapture(e.pointerId); const x = ou(e); doigts.set(e.pointerId, x); if (doigts.size == 2) { const [a, b] = [...doigts.values()]; geste = { t: 'pince', d: Math.max(20, Math.abs(a - b)), v: v.slice(), c: tps((a + b) / 2) }; return; }
-    const b = bord(x, e.clientY - toile.getBoundingClientRect().top, e.pointerType == 'mouse' ? 6 : 15); geste = b ? { ...b, avant: photo(), x } : { t: 'clic', x, h: tps(x) }; e.preventDefault(); };
+  toile.onpointerdown = e => { if (e.button > 0) return; if (e.isPrimary) doigts.clear(); try { toile.setPointerCapture(e.pointerId); } catch {} const x = ou(e); if (doigts.size > 1) return; doigts.set(e.pointerId, x); if (doigts.size == 2) { if (geste?.avant) { G = JSON.parse(geste.avant); } sel = selAvant; // le premier doigt n'a rien choisi : c'était un zoom
+      const [a, b] = [...doigts.values()]; geste = { t: 'pince', d: Math.max(20, Math.abs(a - b)), v: v.slice(), c: tps((a + b) / 2) }; return; }
+    selAvant = sel && sel.slice(); const b = bord(x, e.clientY - toile.getBoundingClientRect().top, e.pointerType == 'mouse' ? 6 : 15); geste = b ? { ...b, avant: photo(), x } : { t: 'clic', x, h: tps(x) }; e.preventDefault(); };
   toile.onpointermove = e => { const x = ou(e);
     if (!doigts.has(e.pointerId)) { toile.style.cursor = bord(x, e.clientY - toile.getBoundingClientRect().top, 6) ? 'ew-resize' : 'text'; return; } doigts.set(e.pointerId, x); if (!geste) return;
-    if (geste.t == 'pince') { const [a, b] = [...doigts.values()], L = borne((geste.v[1] - geste.v[0]) * geste.d / Math.max(20, Math.abs(a - b)), Math.min(.3, D), D); vueDe(geste.c - (a + b) / 2 / large() * L, L); return tout(); }
+    if (geste.t == 'pince') { if (doigts.size < 2) return; /* un doigt est déjà levé */ const [a, b] = [...doigts.values()], L = borne((geste.v[1] - geste.v[0]) * geste.d / Math.max(20, Math.abs(a - b)), Math.min(.3, D), D); vueDe(geste.c - (a + b) / 2 / large() * L, L); return tout(); }
     if (x < 0 || x > large()) vueDe(v[0] + (x < 0 ? x : x - large()) / large() * (v[1] - v[0]) * .25, v[1] - v[0]); const t = borne(tps(x), 0, D);
     if (geste.t == 'clic' && Math.abs(x - geste.x) > 4) { geste.t = 'neuf'; arreter(); }
     if (geste.t == 'neuf') sel = [Math.min(geste.h, t), Math.max(geste.h, t)];
@@ -120,14 +123,17 @@ export function creerTable({ audio, changer, caler, ecouter, couper, msg }) {
   carte.onpointerdown = e => { carte.setPointerCapture(e.pointerId); if (v[1] - v[0] > D * .98) arreter(); glisse(e); }; carte.onpointermove = e => { if (carte.hasPointerCapture(e.pointerId)) glisse(e); };
   addEventListener('resize', () => redessiner());
 
+  for (const c of [toile, carte]) for (const n of ['gesturestart', 'gesturechange', 'touchstart', 'touchmove']) c.addEventListener(n, e => e.preventDefault(), { passive: false }); // Safari ne doit pas agrandir la page
+  if (DOIGT) { $('t-rien').innerHTML = '<b>Pour choisir un passage :</b> pose le doigt sur le dessin et glisse jusqu\'à la fin du passage. Touche deux fois un silence : il est choisi en entier. Écarte deux doigts sur le dessin pour zoomer.'; $('t-aide').hidden = true; }
+
   // ---------- boutons et clavier ----------
-  for (const [id, f] of Object.entries({ lire: A.lire, ecsel: A.ecsel, couper: A.couper, oter: A.oter, garder: A.garder, entier: A.entier, annuler: A.annuler, retablir: A.retablir, plus: A.plus, moins: A.moins, tout: A.tout, vsel: A.vsel })) $('t-' + id).onclick = e => { f(); e.currentTarget?.blur?.(); };
+  for (const [id, f] of Object.entries({ lire: A.lire, ecsel: A.ecsel, couper: A.ciseaux, oter: A.oter, garder: A.garder, entier: A.entier, annuler: A.annuler, retablir: A.retablir, plus: A.plus, moins: A.moins, tout: A.tout, vsel: A.vsel })) $('t-' + id).onclick = e => { f(); e.currentTarget?.blur?.(); };
   document.querySelectorAll('[data-fin]').forEach(b => b.onclick = () => { if (!sel) return; const [k, d] = b.dataset.fin.split(',').map(Number), s = sel.slice(); s[k] = borne(s[k] + d, 0, D); if (s[1] - s[0] > .03) sel = s; tout(); b.blur(); });
   addEventListener('keydown', e => {
     if (!actif || !toile.offsetParent) return; const c = document.activeElement; if (c && (c.tagName == 'TEXTAREA' || c.tagName == 'SELECT' || c.tagName == 'AUDIO' || (c.tagName == 'INPUT' && !(c.type == 'checkbox' && e.key != ' ')))) return;
     const k = e.key.length == 1 ? e.key.toLowerCase() : e.key, ctrl = e.ctrlKey || e.metaKey, L = v[1] - v[0]; let f = null;
     if (ctrl) f = k == 'z' ? (e.shiftKey ? A.retablir : A.annuler) : k == 'y' ? A.retablir : k == 'a' ? A.integral : null;
-    else if (!e.altKey) f = { ' ': A.lire, l: A.ecsel, s: () => sel ? A.oter() : A.couper(), x: A.oter, Delete: A.oter, Backspace: A.oter, g: A.garder, '+': A.plus, '=': A.plus, '-': A.moins, f: A.tout, e: A.vsel, i: A.debut, o: A.fin, Escape: A.rien, '?': A.aide, Home: () => aller(0), End: () => aller(D), ArrowLeft: () => aller(tete - (e.shiftKey ? .1 : 1)), ArrowRight: () => aller(tete + (e.shiftKey ? .1 : 1)), ArrowUp: () => { vueDe(v[0] - L * .5, L); tout(); }, ArrowDown: () => { vueDe(v[0] + L * .5, L); tout(); } }[k];
+    else if (!e.altKey) f = { ' ': A.lire, l: A.ecsel, s: A.ciseaux, x: A.oter, Delete: A.oter, Backspace: A.oter, g: A.garder, '+': A.plus, '=': A.plus, '-': A.moins, f: A.tout, e: A.vsel, i: A.debut, o: A.fin, Escape: A.rien, '?': A.aide, Home: () => aller(0), End: () => aller(D), ArrowLeft: () => aller(tete - (e.shiftKey ? .1 : 1)), ArrowRight: () => aller(tete + (e.shiftKey ? .1 : 1)), ArrowUp: () => { vueDe(v[0] - L * .5, L); tout(); }, ArrowDown: () => { vueDe(v[0] + L * .5, L); tout(); } }[k];
     if (f) { e.preventDefault(); if (e.repeat && /^[ lsg]$/.test(k)) return; f(); } });
 
   return {
