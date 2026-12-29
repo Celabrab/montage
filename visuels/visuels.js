@@ -1,0 +1,299 @@
+'use strict';
+// ---------- La charte : tout ce qui se change facilement est ici ----------
+const COUL = { bleu: '#1e73be', bleuFonce: '#155a99', vert: '#6abd44', noir: '#353535', nuit: '#222222', or: '#f5c451', blanc: '#ffffff' };
+const BANDEAU = { largeur: .85, opacite: .85 }; // part de la largeur, et transparence du bleu
+const MOTS_TITRE = 4;
+const SIGNATURE = "REM - L’autre Gironde 98.4 FM";
+const MENTION_IA = 'Illustration générée par IA';
+const FORMATS = { carre: ['Carré', 1500, 1500], portrait: ['Portrait', 1080, 1350], article: ['Article', 1920, 1080] };
+// Champs : [clé, nom affiché, exemple]
+const MODELES = {
+  titre: { nom: 'Titre', champs: [['titre', 'Titre (bandeau bleu)', 'Ce week-end'], ['sous', 'Seconde ligne (en or)', '26 et 27 décembre']] },
+  chiffre: { nom: 'Grand chiffre', champs: [['surtitre', 'Lieu ou sujet', 'Sud-Gironde - Aide contre le froid'], ['chiffre', 'Chiffre', '254'], ['titre', 'Ce que dit le chiffre', 'Foyers aidés en 2025'], ['detail', 'Précision', '92 % vivent mieux un an après'], ['bas', 'Bande jaune du bas', "L'État arrête de financer cette aide fin 2027"]] },
+  appel: { nom: 'Appel', champs: [['titre', 'Titre', 'Auditeurs, à vous !'], ['surtitre', 'Annonce du sujet (en or)', 'Le sujet du jour'], ['sujet', 'Sujet (cadre blanc)', 'Mobilisation du 17 octobre'], ['sous', 'Seconde ligne (en or)', 'Vos infos, vos photos'], ['detail', 'Consigne', 'Racontez-nous en commentaire']] },
+  alerte: { nom: 'Alerte', champs: [['titre', 'Titre', 'Appel aux auditeurs'], ['sous', 'Seconde ligne (en or)', 'Vos infos, vos photos'], ['detail', 'Consigne', 'Signalez en commentaire']] },
+};
+const PLACES = { haut: 'En haut', bas: 'En bas', separe: 'Titre en haut, or en bas' };
+const SIGNATURES = { pastille: 'Pastille blanche', logo: 'Logo', aucune: 'Aucune' };
+
+// ---------- État ----------
+const $ = id => document.getElementById(id), c = $('c'), x = c.getContext('2d');
+const e = { format: 'carre', modele: 'titre', place: 'haut', signature: 'pastille', textes: {}, photo: null, zoom: 1, px: .5, py: .5, sombre: .1, taille: 1, ia: false, credit: '' };
+let W, H, U; // largeur, hauteur, et U = un centième du petit côté
+
+// ---------- Textes ----------
+// Espaces insécables, pour ne jamais laisser « ! » ou « % » seul en début de ligne.
+const propre = t => t.replace(/[ \u00a0\u202f]+([!?:;»%€])/g, '\u00a0$1').replace(/«[ \u00a0\u202f]*/g, '«\u00a0').replace(/(\d) (?=\d{3}(?!\d))/g, '$1\u00a0').replace(/(\d) (?=h\b)/gi, '$1\u00a0').replace(/'/g, '’').trim();
+const vide = () => MODELES[e.modele].champs.every(([k]) => !(e.textes[k] || '').trim());
+const exemple = () => vide() && !e.photo;
+function texte(k) {
+  if (exemple()) return propre(MODELES[e.modele].champs.find(f => f[0] === k)[2]);
+  return propre(e.textes[k] || '');
+}
+const police = s => { x.font = `${s}px Anton`; };
+function couper(t, max) {
+  const lignes = [];
+  for (const para of t.split('\n')) {
+    let l = '';
+    for (const mot of para.split(' ').filter(Boolean)) {
+      const essai = l ? l + ' ' + mot : mot;
+      if (l && x.measureText(essai).width > max) { lignes.push(l); l = mot; } else l = essai;
+    }
+    if (l) lignes.push(l);
+  }
+  return lignes;
+}
+// Garde le moins de lignes possible, tant que le texte reste assez grand. Puis équilibre les lignes.
+function composer(t, taille, max, nbMax) {
+  const mini = t.split('\n').length;
+  for (let n = mini; n < nbMax; n++) { const m = ajuster(t, taille, max, n); if (m.s >= taille * .62) return m; }
+  return ajuster(t, taille, max, Math.max(nbMax, mini));
+}
+function ajuster(t, taille, max, voulu) {
+  let s = taille, lignes;
+  for (;; s *= .96) {
+    police(s); lignes = couper(t, max);
+    if (s < U || (lignes.length <= voulu && lignes.every(l => x.measureText(l).width <= max))) break;
+  }
+  let bas = max * .3, haut = max;
+  for (let i = 0; i < 12 && lignes.length > 1; i++) {
+    const m = (bas + haut) / 2, essai = couper(t, m);
+    if (essai.length <= lignes.length && essai.every(l => x.measureText(l).width <= m)) haut = m; else bas = m;
+  }
+  lignes = couper(t, haut);
+  return { s, lignes, larg: Math.max(...lignes.map(l => x.measureText(l).width)) };
+}
+
+// ---------- Dessin ----------
+function rond(X, Y, L, h, r, coul) { x.fillStyle = coul; x.beginPath(); x.roundRect(X, Y, L, h, r); x.fill(); }
+const ombre = (on, f = .55) => { x.shadowColor = on ? `rgba(0,0,0,${f})` : 'transparent'; x.shadowBlur = on ? U * 1.1 : 0; x.shadowOffsetY = on ? U * .3 : 0; };
+function lignes(m, cx, y, coul, inter) {
+  police(m.s); x.fillStyle = coul; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+  // Une capitale Anton mesure environ 0,86 fois la taille : on la centre dans l'interligne.
+  m.lignes.forEach((l, i) => x.fillText(l, cx, y + inter * i + inter / 2 + m.s * .43));
+}
+
+function fond() {
+  const alerte = e.modele === 'alerte';
+  if (!e.photo) {
+    if (alerte) x.fillStyle = COUL.nuit;
+    else { const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, COUL.bleu); g.addColorStop(1, COUL.bleuFonce); x.fillStyle = g; }
+    x.fillRect(0, 0, W, H); return;
+  }
+  const k = Math.max(W / e.photo.width, H / e.photo.height) * e.zoom, L = e.photo.width * k, h = e.photo.height * k;
+  x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+  x.drawImage(e.photo, (W - L) * e.px, (H - h) * e.py, L, h);
+  // Les modèles pleins de texte posent un voile de couleur sur l'image, pour rester lisibles.
+  if (e.modele !== 'titre') { x.globalAlpha = .72; x.fillStyle = alerte ? COUL.nuit : COUL.bleuFonce; x.fillRect(0, 0, W, H); x.globalAlpha = 1; }
+  x.fillStyle = `rgba(0,0,0,${e.sombre})`; x.fillRect(0, 0, W, H);
+}
+
+function rayures(y, h) {
+  x.save(); x.beginPath(); x.rect(0, y, W, h); x.clip(); x.fillStyle = COUL.nuit; x.fillRect(0, y, W, h); x.fillStyle = COUL.or;
+  const p = U * 12;
+  for (let X = -p; X < W + p; X += p) { x.beginPath(); x.moveTo(X, y + h); x.lineTo(X + p / 2, y + h); x.lineTo(X + p / 2 + h * .8, y); x.lineTo(X + h * .8, y); x.fill(); }
+  x.restore();
+}
+function triangle(cx, y, h) {
+  const d = h * .56, r = h * .07;
+  x.fillStyle = x.strokeStyle = COUL.or; x.lineJoin = 'round'; x.lineWidth = r * 2;
+  x.beginPath(); x.moveTo(cx, y + r); x.lineTo(cx + d - r, y + h - r); x.lineTo(cx - d + r, y + h - r); x.closePath(); x.fill(); x.stroke();
+  x.fillStyle = COUL.nuit; x.beginPath(); x.moveTo(cx - h * .075, y + h * .3); x.lineTo(cx + h * .075, y + h * .3); x.lineTo(cx + h * .045, y + h * .68); x.lineTo(cx - h * .045, y + h * .68); x.fill();
+  x.beginPath(); x.arc(cx, y + h * .81, h * .07, 0, 7); x.fill();
+}
+
+// Un empilement de blocs centrés. S'il est trop haut pour la zone, tout rétrécit ensemble.
+// bloc : { t, s (taille en U), n (lignes au plus), coul, maj, genre: 'bande' | 'boite' | 'triangle', av (espace avant) }
+function pile(blocs, haut, bas, cale) {
+  const max = W * BANDEAU.largeur;
+  blocs = blocs.filter(b => b.genre === 'triangle' || b.t);
+  if (!blocs.length) return;
+  let k = e.taille, faits, total;
+  for (;; k *= .96) {
+    total = 0;
+    faits = blocs.map((b, i) => {
+      const av = i ? (b.av ?? 2) * U * k : 0;
+      if (b.genre === 'triangle') { const h = b.s * U * k; total += av + h; return { b, av, h }; }
+      const dedans = b.genre ? U * 2.5 : 0;
+      const m = composer(b.maj === false ? b.t : b.t.toLocaleUpperCase('fr'), b.s * U * k, max - dedans * 2, b.n || 2);
+      const inter = m.s * (1.2), marge = b.genre === 'boite' ? m.s * .4 : b.genre === 'bande' ? m.s * .16 : 0;
+      const h = inter * m.lignes.length + marge * 2; total += av + h;
+      return { b, av, h, m, inter, marge, dedans };
+    });
+    if (total <= bas - haut || k < .15) break;
+  }
+  let y = cale === 'haut' ? haut : cale === 'bas' ? bas - total : haut + (bas - haut - total) / 2;
+  for (const f of faits) {
+    y += f.av;
+    if (f.b.genre === 'triangle') triangle(W / 2, y, f.h);
+    else {
+      if (f.b.genre) {
+        const boite = f.b.genre === 'boite';
+        x.globalAlpha = boite || !e.photo ? 1 : BANDEAU.opacite;
+        rond((W - max) / 2, y, max, f.h, U * (boite ? 4 : .6), boite ? COUL.blanc : COUL.bleu); x.globalAlpha = 1;
+        if (!boite) ombre(true, .45);
+      } else if (e.photo) ombre(true, .7);
+      lignes(f.m, W / 2, y + f.marge, f.b.coul, f.inter); ombre(false);
+    }
+    y += f.h;
+  }
+}
+
+// La signature et la mention sont dessinées en dernier. basY : bas de la pastille.
+const hSign = () => e.signature === 'logo' ? U * 17 : e.signature === 'pastille' ? U * 7.6 : 0;
+function signer(basY) {
+  const h = hSign();
+  if (e.signature === 'pastille') {
+    police(U * 4.3); const L = x.measureText(SIGNATURE).width + U * 7.5;
+    rond((W - L) / 2, basY - h, L, h, h / 2, COUL.blanc);
+    lignes({ s: U * 4.3, lignes: [SIGNATURE] }, W / 2, basY - h, COUL.bleu, h);
+  } else if (e.signature === 'logo') { const l = $('logo'), L = h * l.naturalWidth / l.naturalHeight; x.drawImage(l, (W - L) / 2, basY - h, L, h); }
+}
+function mention(basY, coul) {
+  const t = [e.ia ? MENTION_IA : '', e.credit.trim()].filter(Boolean).join(' - '); if (!t) return;
+  // Sur sa propre ligne, tout en bas à droite, pour ne pas toucher la signature.
+  let s = U * 1.9; const f = () => { x.font = `600 ${s}px Roboto,"Segoe UI",Arial,sans-serif`; };
+  f(); while (x.measureText(t).width > W - U * 5 && s > U) { s *= .95; f(); }
+  x.textAlign = 'right'; x.textBaseline = 'alphabetic'; x.fillStyle = coul; if (coul === COUL.blanc) ombre(true, .9);
+  x.fillText(t, W - U * 2.5, basY); ombre(false);
+}
+const aMention = () => e.ia || !!e.credit.trim();
+
+function dessiner() {
+  const [, w, h] = FORMATS[e.format]; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  W = w; H = h; U = Math.min(w, h) / 100;
+  fond();
+  const t = texte, pied = U * (aMention() ? 6.2 : 4.5), hs = hSign();
+  if (e.modele === 'titre') {
+    const dessus = H - pied - hs - (hs ? U * 3 : 0);
+    const haut = U * 4.5, titre = { t: t('titre'), s: 10.5, n: 3, coul: COUL.blanc, genre: 'bande' }, or = { t: t('sous'), s: 7.2, n: 2, coul: COUL.or, av: 1.2 };
+    if (e.place === 'separe') { const milieu = haut + (dessus - haut) * .6; pile([titre], haut, milieu, 'haut'); pile([or], milieu, dessus, 'bas'); }
+    else pile([titre, or], haut, dessus, e.place);
+    signer(H - pied); mention(H - U * 2, COUL.blanc);
+  } else if (e.modele === 'chiffre') {
+    const bas = t('bas'); let hb = 0, m;
+    if (bas) {
+      m = composer(bas.toLocaleUpperCase('fr'), 5.6 * U * Math.min(e.taille, 1.1), Math.min(W * .9, U * 150), 2);
+      hb = m.s * 1.25 * m.lignes.length + U * 3 + hs + (hs ? U * 1.5 : 0) + (aMention() ? U * 5 : U * 2.5);
+      x.fillStyle = COUL.or; x.fillRect(0, H - hb, W, hb);
+      lignes(m, W / 2, H - hb + U * 2, COUL.noir, m.s * 1.25);
+    }
+    const p = bas ? (aMention() ? U * 5 : U * 2.8) : pied;
+    pile([{ t: t('surtitre'), s: 5.2, n: 2, coul: COUL.blanc }, { t: t('chiffre'), s: 44, n: 1, coul: COUL.blanc, av: 0 }, { t: t('titre'), s: 8.5, n: 2, coul: COUL.blanc, av: 0 }, { t: t('detail'), s: 5.6, n: 2, coul: COUL.blanc, maj: false, av: 1 }], U * 4, H - (bas ? hb : pied + hs) - U * 3, 'centre');
+    signer(H - p); mention(H - U * 1.8, bas ? COUL.noir : COUL.blanc);
+  } else if (e.modele === 'appel') {
+    pile([{ t: t('titre'), s: 17, n: 2, coul: COUL.blanc }, { t: t('surtitre'), s: 5.4, n: 1, coul: COUL.or }, { t: t('sujet'), s: 9.5, n: 2, coul: '#0b2340', genre: 'boite', maj: false, av: 1.2 }, { t: t('sous'), s: 6.2, n: 2, coul: COUL.or, av: 3 }, { t: t('detail'), s: 4.4, n: 2, coul: COUL.blanc, maj: false, av: .6 }], U * 5, H - pied - hs - U * 3, 'centre');
+    signer(H - pied); mention(H - U * 2, COUL.blanc);
+  } else {
+    const r = U * 8; rayures(0, r); rayures(H - r, r);
+    const p = r + U * (aMention() ? 5 : 3.5);
+    pile([{ genre: 'triangle', s: 34 }, { t: t('titre'), s: 15, n: 2, coul: COUL.blanc, av: 3 }, { t: t('sous'), s: 8, n: 2, coul: COUL.or, av: 1 }, { t: t('detail'), s: 5, n: 2, coul: COUL.blanc, maj: false, av: 1 }], r + U * 4, H - p - hs - U * 3, 'centre');
+    signer(H - p); mention(H - r - U * 1.6, COUL.blanc);
+  }
+  if (exemple()) { x.save(); x.globalAlpha = .55; x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.restore(); }
+}
+
+// ---------- Vérifications avant publication ----------
+function verifier() {
+  const a = [], tout = [...MODELES[e.modele].champs.map(([k]) => e.textes[k] || ''), e.credit].join('\n');
+  if (/radio[\s-]+entre[\s-]+deux[\s-]+mers/i.test(tout)) a.push('« Radio Entre-Deux-Mers » est l’ancien nom. Écris « REM ».');
+  if (/[—–]/.test(tout)) a.push('Pas de tiret long dans les publications. Mets un tiret court ou un point.');
+  const mots = (e.textes.titre || '').split(/\s+/).filter(m => /[\p{L}\p{N}]/u.test(m)).length;
+  if (e.modele === 'titre' && mots > MOTS_TITRE) a.push(`Titre de ${mots} mots : la charte en prévoit ${MOTS_TITRE} au plus. Mets le reste dans la seconde ligne.`);
+  if (e.photo && !e.ia && !e.credit.trim()) a.push('Indique le crédit de la photo, ou coche « Illustration générée par IA ».');
+  if (e.signature === 'aucune') a.push('Le visuel n’est pas signé REM.');
+  $('alertes').replaceChildren(...a.map(m => Object.assign(document.createElement('li'), { textContent: m }))); $('alertes').hidden = !a.length;
+}
+let prevu = 0;
+function maj() {
+  if (prevu) return;
+  prevu = requestAnimationFrame(() => {
+    prevu = 0; dessiner(); verifier();
+    $('b-enr').disabled = $('b-copier').disabled = exemple();
+    c.classList.toggle('photo', !!e.photo); c.style.touchAction = e.photo ? 'none' : '';
+    $('aide').textContent = exemple() ? 'Exemple : choisis une image ou écris ton texte.' : e.photo ? 'Glisse l’image pour la recadrer.' : '';
+    $('cadre').hidden = $('b-retirer').hidden = !e.photo; $('b-photo').textContent = e.photo ? "Changer l'image" : 'Choisir une image';
+    $('place').hidden = e.modele !== 'titre';
+  });
+}
+
+// ---------- Commandes ----------
+function boutons(id, liste, cle, apres) {
+  for (const [k, v] of Object.entries(liste)) {
+    const b = document.createElement('button'); b.textContent = Array.isArray(v) ? v[0] : v.nom || v; if (Array.isArray(v)) b.title = `${v[1]} × ${v[2]} pixels`;
+    b.setAttribute('aria-pressed', e[cle] === k);
+    b.onclick = () => { e[cle] = k; for (const f of $(id).children) f.setAttribute('aria-pressed', f === b); apres?.(); maj(); };
+    $(id).append(b);
+  }
+}
+function champs() {
+  $('champs').replaceChildren(...MODELES[e.modele].champs.map(([k, nom, ex]) => {
+    const l = document.createElement('label'), z = document.createElement('textarea'); l.className = 'champ'; l.textContent = nom;
+    z.rows = 1; z.placeholder = ex; z.value = e.textes[k] || ''; z.dataset.cle = k; z.oninput = () => { e.textes[k] = z.value; z.rows = Math.min(4, z.value.split('\n').length); maj(); }; l.append(z); return l;
+  }));
+}
+boutons('formats', FORMATS, 'format'); boutons('modeles', MODELES, 'modele', champs); boutons('places', PLACES, 'place'); boutons('signatures', SIGNATURES, 'signature'); champs();
+for (const k of ['zoom', 'sombre', 'taille']) $(k).oninput = ev => { e[k] = +ev.target.value; maj(); };
+$('ia').onchange = ev => { e.ia = ev.target.checked; maj(); };
+$('credit').oninput = ev => { e.credit = ev.target.value; maj(); };
+const dire = t => { $('msg').textContent = t; };
+
+let demande = 0;
+async function ouvrir(f) {
+  if (!f) return;
+  const n = ++demande, url = URL.createObjectURL(f), im = new Image();
+  try {
+    im.src = url; await im.decode(); if (n !== demande) return;
+    if (!im.naturalWidth) throw 0;
+    // Les très grandes photos sont réduites une fois, pour que l'aperçu reste rapide.
+    const k = Math.min(1, 4000 / Math.max(im.naturalWidth, im.naturalHeight)), t = document.createElement('canvas');
+    t.width = Math.round(im.naturalWidth * k); t.height = Math.round(im.naturalHeight * k); t.getContext('2d').drawImage(im, 0, 0, t.width, t.height);
+    Object.assign(e, { photo: t, zoom: 1, px: .5, py: .5 }); $('zoom').value = 1;
+    // Une nouvelle image n'a ni le crédit ni l'origine de la précédente.
+    e.credit = $('credit').value = ''; e.ia = $('ia').checked = false;
+    dire(Math.min(t.width, t.height) < 800 ? 'Cette image est petite : elle risque d’être floue.' : 'L’image reste sur ton appareil : rien n’est envoyé.'); maj();
+  } catch { if (n === demande) dire('Cette image ne s’ouvre pas. Essaie un fichier JPG ou PNG. Les photos HEIC d’iPhone s’ouvrent dans Safari.'); }
+  finally { URL.revokeObjectURL(url); }
+}
+$('b-photo').onclick = () => $('fichier').click();
+$('fichier').onchange = ev => { ouvrir(ev.target.files[0]); ev.target.value = ''; };
+$('b-retirer').onclick = () => { demande++; e.photo = null; e.credit = $('credit').value = ''; e.ia = $('ia').checked = false; maj(); };
+addEventListener('dragover', ev => { ev.preventDefault(); $('scene').classList.add('sur'); });
+addEventListener('dragleave', ev => { if (!ev.relatedTarget) $('scene').classList.remove('sur'); });
+addEventListener('drop', ev => { ev.preventDefault(); $('scene').classList.remove('sur'); ouvrir(ev.dataTransfer.files[0]); });
+addEventListener('paste', ev => { const f = [...ev.clipboardData.files].find(f => f.type.startsWith('image/')); if (f) { ev.preventDefault(); ouvrir(f); } });
+
+// Recadrage : à la souris, au doigt ou avec les flèches du clavier.
+function bouger(dx, dy) {
+  const k = Math.max(W / e.photo.width, H / e.photo.height) * e.zoom, mx = W - e.photo.width * k, my = H - e.photo.height * k, borne = v => Math.min(1, Math.max(0, v));
+  if (mx < -1) e.px = borne(e.px + dx / mx); if (my < -1) e.py = borne(e.py + dy / my); maj();
+}
+let pris = null;
+c.onpointerdown = ev => { if (e.photo) { pris = [ev.clientX, ev.clientY]; c.setPointerCapture(ev.pointerId); } };
+c.onpointermove = ev => { if (!pris || !e.photo) return; const k = W / c.clientWidth; bouger((ev.clientX - pris[0]) * k, (ev.clientY - pris[1]) * k); pris = [ev.clientX, ev.clientY]; };
+c.onpointerup = c.onpointercancel = () => { pris = null; };
+c.onkeydown = ev => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[ev.key]; if (d && e.photo) { ev.preventDefault(); bouger(d[0] * U * 2, d[1] * U * 2); } };
+
+// ---------- Sortie ----------
+const enBlob = (type, q) => new Promise((ok, non) => { dessiner(); c.toBlob(b => b ? ok(b) : non(new Error('vide')), type, q); });
+function nomFichier() {
+  const t = MODELES[e.modele].champs.map(([k]) => e.textes[k] || '').join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/gi, 'oe').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-+|-+$/g, '');
+  return `${t || 'visuel'}-rem-${e.format}.jpg`;
+}
+$('b-enr').onclick = async () => {
+  try {
+    const b = await enBlob('image/jpeg', .92), nom = nomFichier(), f = new File([b], nom, { type: 'image/jpeg' });
+    // Sur téléphone, le menu de partage permet d'enregistrer dans les photos ou d'envoyer directement.
+    if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [f] })) {
+      try { await navigator.share({ files: [f] }); return; } catch (x) { if (x.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nom; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    dire(`Enregistré : ${nom}`);
+  } catch { dire('L’image n’a pas pu être enregistrée. Réessaie.'); }
+};
+$('b-copier').onclick = async () => {
+  try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': enBlob('image/png') })]); dire('Image copiée. Colle-la dans ton article ou ta publication.'); }
+  catch { dire('La copie n’est pas possible ici. Utilise « Enregistrer l’image ».'); }
+};
+
+Promise.all([document.fonts.load('40px Anton', 'ÉA'), $('logo').decode().catch(() => {})]).finally(maj);
