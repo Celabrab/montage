@@ -4,7 +4,7 @@ import { DeepFilter } from './bruit.js';
 import { createMp3Encoder } from './mp3.mjs';
 const pret = new Promise(async (ok, non) => { try {
   self.moteurPret = ok; const go = new Go();
-  const r = await fetch(new URL('moteur.wasm', import.meta.url));
+  const r = await fetch(new URL('moteur.wasm' + self.location.search, import.meta.url));
   const { instance } = await WebAssembly.instantiate(await r.arrayBuffer(), go.importObject); go.run(instance);
 } catch (e) { non(e); } });
 const RETARD = 1440; // avance dont le filtre a besoin, retirée ensuite

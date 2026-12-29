@@ -21,6 +21,7 @@ type Mot struct {
 	Texte string  `json:"t"`
 	Debut float64 `json:"a"` // après calage : début de la coupe
 	Fin   float64 `json:"b"`
+	Sur   float64 `json:"s"`           // confiance du moteur, de 0 à 1
 	Euh   int     `json:"h,omitempty"` // 1 : « euh » écrit, 2 : son tenu isolé, absent du texte ; 3 : son tenu collé à un mot
 }
 
@@ -37,7 +38,11 @@ type Phrase struct {
 }
 
 // Mots assemble les morceaux de mots rendus par le modèle.
-func Mots(tokens []string, temps []float64, fin float64) []Mot {
+func alnum(t string) bool {
+	return strings.IndexFunc(t, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) >= 0
+}
+
+func Mots(tokens []string, temps, surs []float64, fin float64) []Mot {
 	var out []Mot
 	for i, t := range tokens {
 		if i >= len(temps) {
@@ -47,22 +52,29 @@ func Mots(tokens []string, temps []float64, fin float64) []Mot {
 		if i+1 < len(temps) {
 			suiv = temps[i+1]
 		}
+		sur := 1.0
+		if i < len(surs) && alnum(t) {
+			sur = surs[i]
+		}
 		f := math.Min(temps[i]+0.24, math.Max(suiv, temps[i]+0.08))
 		nouveau := strings.HasPrefix(t, " ") || strings.HasPrefix(t, "▁")
 		t = strings.TrimLeft(t, " ▁")
 		if nouveau || len(out) == 0 {
-			out = append(out, Mot{t, temps[i], f, 0})
+			out = append(out, Mot{t, temps[i], f, sur, 0})
 			continue
 		}
 		d := &out[len(out)-1]
 		d.Texte += t
-		if strings.IndexFunc(t, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) >= 0 {
+		d.Sur = math.Min(d.Sur, sur)
+		if alnum(t) {
 			d.Fin = f // la ponctuation est datée trop tard : elle n'allonge pas le mot
 		}
 	}
 	k := out[:0]
 	for _, m := range out {
-		if m.Texte != "" {
+		if m.Texte != "" && !alnum(m.Texte) && len(k) > 0 {
+			k[len(k)-1].Texte += m.Texte // un « ? » seul rejoint le mot d'avant
+		} else if m.Texte != "" {
 			k = append(k, m)
 		}
 	}
@@ -198,7 +210,11 @@ func Lexique(mots []Mot) []Mot {
 					if strings.Contains(cs[n-1], ".") && strings.HasPrefix(ap, ".") && i+n < len(mots) && strings.ToLower(mots[i+n].Texte[:1]) == mots[i+n].Texte[:1] {
 						ap = ap[1:] // le point de « R.E.M. » ne finit pas la phrase
 					}
-					out = append(out, Mot{av + pre + nv + ap, mots[i].Debut, mots[i+n-1].Fin, 0})
+					sur := 1.0
+					for _, m := range mots[i : i+n] {
+						sur = math.Min(sur, m.Sur)
+					}
+					out = append(out, Mot{av + pre + nv + ap, mots[i].Debut, mots[i+n-1].Fin, sur, 0})
 					i += n
 					fait = true
 					break

@@ -42,11 +42,11 @@ func main() {
 	}
 	// ecouter(pcm 16 kHz) : mesure les niveaux et rend les morceaux à transcrire.
 	fn("ecouter", func(a []js.Value) any {
-		x := f32(a[0])
-		p := make([]int16, len(x))
-		for i, v := range x {
-			p[i] = int16(math.Max(-1, math.Min(1, float64(v))) * 32767)
+		p := make([]int16, a[0].Get("length").Int())
+		if len(p) == 0 {
+			return "[]"
 		}
+		js.CopyBytesToGo(unsafe.Slice((*byte)(unsafe.Pointer(&p[0])), 2*len(p)), js.Global().Get("Uint8Array").New(a[0].Get("buffer"), a[0].Get("byteOffset"), a[0].Get("byteLength")))
 		niv, phrases, son = moteur.NiveauxPCM(p), nil, nil
 		if len(a) > 1 && a[1].Truthy() {
 			son = p
@@ -58,12 +58,12 @@ func main() {
 		var d []struct {
 			Debut, Fin, Avance float64
 			Tokens             []string
-			Temps              []float64
+			Temps, Surs        []float64
 		}
 		json.Unmarshal([]byte(a[0].String()), &d)
 		var tous []moteur.Mot
 		for _, c := range d {
-			for _, x := range moteur.Mots(c.Tokens, c.Temps, c.Avance+c.Fin-c.Debut) {
+			for _, x := range moteur.Mots(c.Tokens, c.Temps, c.Surs, c.Avance+c.Fin-c.Debut) {
 				if x.Debut >= c.Avance-0.1 {
 					x.Debut, x.Fin = math.Max(c.Debut, x.Debut-c.Avance+c.Debut), math.Min(c.Fin, x.Fin-c.Avance+c.Debut)
 					tous = append(tous, x)

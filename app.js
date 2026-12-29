@@ -1,3 +1,4 @@
+import { enMots, accorder, jetons } from './accord.js?v=5';
 // REM Montage, version navigateur. Tout se passe sur l'appareil : aucun son n'est envoyé.
 const $ = i => document.getElementById(i), SR = 48000;
 const TEL = /iPhone|iPad|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
@@ -18,7 +19,9 @@ function fil(url) {
     fermer() { w && w.terminate(); w = null; for (const p of attente.values()) p[1](Error('annulé')); attente.clear(); } };
   return o;
 }
-const son = fil('son.js'), voix = fil('voix.js'); let voixPrete = null;
+// Sur un téléphone ou un ordinateur à petite mémoire : moteur léger (70 Mo). Ailleurs : le plus juste (670 Mo).
+const LEGER = TEL || (navigator.deviceMemory || 8) < 6;
+const son = fil('son.js?v=5'), voix = fil('voix.js?v=5'), francais = fil('leger.js?v=5'); let voixPrete = null;
 const son_ = async (m, t) => (await son.demander(m, t)).r;
 
 let S = null, P = [], props = [], sel = new Set(), coupes = new Set(), bornes = [0, 0], mont = null, mode = 'apres', tour = 0, charge, travail = 0, urls = {};
@@ -32,8 +35,8 @@ const avance = (t, p, note) => { $('t-titre').textContent = t; $('t-barre').styl
 const voie = () => document.querySelector('[name=voie]:checked').value;
 
 // ---------- accueil ----------
-$('n-texte').textContent = TEL ? "Déconseillé sur téléphone : la page risque de se fermer, faute de mémoire. L'essai télécharge 670 Mo, donc fais-le en wifi." : "La première fois, la page télécharge 670 Mo. Ensuite, elle s'en souvient et marche même sans Internet.";
-document.querySelector(`[name=voie][value=${TEL ? 'main' : 'texte'}]`).checked = true;
+$('n-texte').textContent = `La première fois, la page télécharge ${LEGER ? 70 : 740} Mo. Ensuite, elle s'en souvient et marche même sans Internet.`;
+document.querySelector('[name=voie][value=texte]').checked = true;
 if (memo.lire('transcription')) { memo.ecrire('transcription', null); document.querySelector('[name=voie][value=main]').checked = true; msg("La page s'est fermée pendant la transcription, sans doute faute de mémoire. Choisis ton passage à la main.", 12000); }
 $('depot').onclick = () => $('fichier').click();
 $('depot').onkeydown = e => { if (e.key == 'Enter' || e.key == ' ') { e.preventDefault(); $('fichier').click(); } };
@@ -41,7 +44,7 @@ $('fichier').onchange = e => { const f = e.target.files[0]; importer(f); e.targe
 addEventListener('dragover', e => { e.preventDefault(); $('depot').classList.add('sur'); }); addEventListener('dragleave', () => $('depot').classList.remove('sur'));
 addEventListener('drop', e => { e.preventDefault(); $('depot').classList.remove('sur'); if ($('v-accueil').classList.contains('on')) importer(e.dataTransfer.files[0]); });
 function accueil() { travail++; couper(); $('lecteur').pause(); memo.ecrire('transcription', null); S = null; mont = null; for (const k in urls) URL.revokeObjectURL(urls[k]); urls = {}; $('nom').textContent = ''; $('autre').style.display = 'none'; vue('v-accueil'); }
-$('autre').onclick = accueil; $('b-reprendre').onclick = accueil; $('b-annuler').onclick = () => { voix.fermer(); voixPrete = null; accueil(); };
+$('autre').onclick = accueil; $('b-reprendre').onclick = accueil; $('b-annuler').onclick = () => { francais.fermer(); voix.fermer(); voixPrete = null; accueil(); };
 function echec(e) { if (e.message == 'annulé') return; vue('v-erreur'); $('e-txt').textContent = e.message; }
 
 const wavMono = x => { const b = new ArrayBuffer(44 + 2 * x.length), v = new DataView(b), t = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
@@ -51,31 +54,6 @@ async function convertir(buf, hz) {
   const c = new OfflineAudioContext(1, Math.max(1, Math.floor(buf.duration * hz)), hz), s = c.createBufferSource(), f = c.createBiquadFilter();
   s.buffer = buf; f.type = 'highpass'; f.frequency.value = 70; s.connect(f).connect(c.destination); s.start(); return (await c.startRendering()).getChannelData(0);
 }
-const anglais = /^(the|and|of|is|with|you|this|that|for|two|hours|it's|are|was|have|they|what|we|yes)\W*$/i;
-const estAnglais = r => { const m = r.tokens.join('').split('▁').filter(Boolean), n = m.filter(x => anglais.test(x)).length; return n >= 2 && n / m.length > .015; };
-
-// La transcription saute parfois quelques secondes : on relit chaque blanc où quelqu'un parle.
-async function combler(res, x, lire) {
-  const f = 800, n = x.length / f | 0, e = new Float32Array(n); for (let i = 0; i < n; i++) { let s = 0; for (let k = i * f; k < (i + 1) * f; k++) s += x[k] * x[k]; e[i] = 10 * Math.log10(s / f + 1e-12); }
-  const seuil = e.slice().sort()[n * .8 | 0] - 18, parle = (a, b) => { let c = 0, t = 0; for (let i = a * 20 | 0; i < b * 20 && i < n; i++) { t++; if (e[i] > seuil) c++; } return t && c / t > .5; };
-  const out = [];
-  for (const r of res) {
-    const abs = t => r.debut + t - r.avance, part = (i, j, a, b) => j > i && out.push({ debut: a, fin: b, avance: 0, tokens: r.tokens.slice(i, j), temps: r.temps.slice(i, j).map(t => abs(t) - a) });
-    if (r.avance) { out.push(r); continue; }
-    let i0 = 0, a0 = r.debut, der = r.debut;
-    for (let i = 0; i <= r.tokens.length; i++) {
-      const bout = i == r.tokens.length, t = bout ? r.fin : abs(r.temps[i]);
-      if ((bout || r.tokens[i][0] == '▁' || r.tokens[i][0] == ' ') && t - der > 2.5 && parle(der, t)) {
-        const m = [Math.max(r.debut, der - .05), Math.min(r.fin, t + .05)], y = await lire(m);
-        if (y.tokens.length && !estAnglais(y)) { part(i0, i, a0, m[0]); out.push(y); i0 = i; a0 = Math.min(t, m[1]); }
-      }
-      if (!bout && /[\p{L}\d]/u.test(r.tokens[i])) der = t + .35;
-    }
-    part(i0, r.tokens.length, a0, r.fin);
-  }
-  return out;
-}
-
 async function importer(f) {
   if (!f) return; const moi = ++travail, texte = voie() == 'texte', stop = () => { if (moi != travail) throw Error('annulé'); };
   try {
@@ -83,29 +61,31 @@ async function importer(f) {
     if (f.size > 1.5e9) throw Error('Ce fichier est trop gros pour la page. Exporte le son seul, en MP3.');
     let buf; try { buf = await new OfflineAudioContext(1, 1, SR).decodeAudioData(await f.arrayBuffer()); } catch { throw Error('Ce fichier ne contient pas de son lisible ici. Essaie avec un MP3, un WAV ou le fichier du téléphone (M4A).'); }
     stop(); if (buf.duration < 1) throw Error("Ce son est vide ou dure moins d'une seconde.");
-    const max = TEL ? 30 : 120; if (buf.duration > max * 60) throw Error(`Ce son dure plus de ${max} minutes : c'est trop pour ${TEL ? 'un téléphone' : 'la page'}. Coupe-le d'abord en deux.`);
+    const max = TEL ? 20 : 120; if (buf.duration > max * 60) throw Error(`Ce son dure plus de ${max} minutes : c'est trop pour ${TEL ? 'un téléphone' : 'la page'}. Coupe-le d'abord en deux.`);
     const brut = await convertir(buf, SR); stop(); const x16 = await convertir(buf, 16000); buf = null; stop();
     const s = { nom: f.name.replace(/\.[^.]+$/, ''), brut, duree: brut.length / SR, texte, nets: new Map() };
-    const morceaux = await son_({ type: 'ecouter', pcm: x16, texte }); stop();
+    const morceaux = await son_({ type: 'ecouter', pcm: Int16Array.from(x16, v => Math.max(-1, Math.min(1, v)) * 32767), texte }); stop();
     if (texte) {
       memo.ecrire('transcription', '1');
       try { navigator.storage?.persist?.(); } catch {}
-      voix.suivi = d => { if (moi != travail) return; if (d.pret) avance('Démarrage de la transcription', 100, 'Cela prend quelques secondes.'); else avance(d.neuf ? 'Téléchargement de la transcription, une seule fois' : 'Ouverture de la transcription', d.suivi * 100); };
-      const fils = crossOriginIsolated ? Math.max(1, Math.min(8, navigator.hardwareConcurrency > 4 ? navigator.hardwareConcurrency >> 1 : navigator.hardwareConcurrency || 1)) : 1;
-      voixPrete ??= voix.demander({ type: 'ouvrir', fils }).catch(e => { voixPrete = null; voix.fermer(); throw e; });
-      await voixPrete; stop();
-      const res = [], t0 = performance.now(); let ref = null;
-      const lire = async (m, avant) => { const p = [...(avant ? [avant] : []), m].map(([a, b]) => x16.subarray(a * 16000 | 0, b * 16000 | 0)), x = new Float32Array(p.reduce((n, y) => n + y.length, 0)); let o = 0; for (const y of p) { x.set(y, o); o += y.length; }
-        const r = await voix.demander({ type: 'lire', pcm: x }, [x.buffer]); stop(); return { debut: m[0], fin: m[1], avance: avant ? avant[1] - avant[0] : 0, tokens: r.tokens, temps: r.temps }; };
-      for (const m of morceaux) {
-        const reste = m[0] ? (performance.now() - t0) / 1000 / m[0] * (s.duree - m[0]) : 0;
-        avance('Transcription', 100 * m[0] / s.duree, m[0] ? (reste > 75 ? `Encore ${Math.ceil(reste / 60)} minutes environ` : 'Encore une minute au plus') : 'Écoute du début');
-        const r = await lire(m); res.push(r);
-        if (!ref && !estAnglais(r)) { const k = r.tokens.findIndex((t, i) => t == '.' && r.temps[i] > 6 && r.temps[i] < 20 && r.temps[i + 1] - r.temps[i] > .3); if (k > 0) ref = [m[0], m[0] + (r.temps[k] + r.temps[k + 1]) / 2]; }
+      let t0 = 0, part = [0, 1]; const reste = p => { const r = (performance.now() - t0) / 1000 / p * (1 - p); return r > 75 ? `Encore ${Math.ceil(r / 60)} minutes environ` : 'Encore une minute au plus'; };
+      const suivre = (n, sur) => d => { if (moi != travail) return; if (d.lecture) { const p = d.suivi * part[1]; avance('Transcription', p * 100, p > .03 ? reste(p) : 'Écoute du début'); } else if (d.pret) avance('Démarrage de la transcription', 100, 'Cela prend quelques secondes.'); else avance(d.neuf ? 'Téléchargement de la transcription, une seule fois' : 'Ouverture de la transcription', d.suivi * 100, d.neuf && sur > 1 ? `Fichier ${n} sur ${sur}, ${Math.round(d.suivi * 100)} %` : undefined); };
+      const cpu = navigator.hardwareConcurrency || 1, fils = crossOriginIsolated ? Math.max(1, Math.min(8, cpu > 4 ? cpu >> 1 : cpu)) : 1;
+      // 1. Le moteur français, léger, lit tout le son d'un trait.
+      francais.suivi = suivre(1, LEGER ? 1 : 2); part[1] = LEGER ? 1 : .2;
+      await francais.demander({ type: 'ouvrir', fils: Math.min(fils, 4) }); stop(); t0 = performance.now();
+      const B = enMots(await francais.demander({ type: 'lire', pcm: x16 }), 0); stop(); francais.fermer();
+      // 2. Sur ordinateur, le moteur précis lit à son tour, et les deux textes sont comparés.
+      let M = B;
+      if (!LEGER) {
+        const pause = performance.now(); voix.suivi = suivre(2, 2);
+        voixPrete ??= voix.demander({ type: 'ouvrir', fils }).catch(e => { voixPrete = null; voix.fermer(); throw e; });
+        await voixPrete; stop(); t0 += performance.now() - pause; const A = [];
+        for (const [a, b] of morceaux) { const p = .2 + .8 * a / s.duree; avance('Transcription', p * 100, reste(p)); const x = x16.slice(a * 16000 | 0, b * 16000 | 0); A.push(...enMots(await voix.demander({ type: 'lire', pcm: x }, [x.buffer]), a)); stop(); }
+        const r = accorder(A, B); M = r.mots; console.info('Passages repris du moteur français :', r.anglais, 'en anglais,', r.trous, 'sautés');
       }
-      if (ref) for (let i = 0; i < res.length; i++) if (estAnglais(res[i])) { const r = await lire(morceaux[i], ref); if (r.tokens.length && !estAnglais(r)) res[i] = r; }
-      const complet = await combler(res, x16, m => lire(m, ref));
-      s.phrases = await son_({ type: 'phrases', morceaux: complet }); stop(); memo.ecrire('transcription', null);
+      avance('Dernières vérifications', 100, 'Je cherche les « euh ».'); const complet = [jetons(M, s.duree)];
+      s.phrases = await son_({ type: 'phrases', morceaux: complet }); stop(); memo.ecrire('transcription', null); 
       if (!s.phrases || !s.phrases.length) { s.texte = false; msg("Je n'ai entendu aucune parole. Choisis ton passage à la main.", 9000); }
     }
     urls.brut = URL.createObjectURL(wavMono(brut)); S = s; ouvrir();
@@ -116,24 +96,41 @@ async function importer(f) {
 const brut = new Audio(); let arret = null, lu = -1, bouton = null, libelle = '';
 function couper() { brut.pause(); arret = null; if (bouton) { bouton.textContent = libelle; bouton = null; } marque(-1); }
 function marque(i) { if (i == lu) return; document.querySelector('.ph.lu')?.classList.remove('lu'); lu = i; if (i >= 0) document.querySelector(`.ph[data-i="${i}"]`)?.classList.add('lu'); }
-function ecouter(a, b, bt) { const meme = bt && bt == bouton; couper(); if (meme) return; $('lecteur').pause(); brut.currentTime = a; arret = b; brut.play().catch(() => {}); if (bt) { bouton = bt; libelle = bt.textContent; bt.textContent = 'Arrêter'; } }
-(function suivre() { if (!brut.paused) { const t = brut.currentTime; if (arret != null && t >= arret) couper(); else if (S?.texte) marque(P.findIndex(p => t >= p.coupeA && t < p.coupeB)); else dessiner(); } requestAnimationFrame(suivre); })();
+let saut = null;
+function ecouter(a, b, bt, sans) { const meme = bt && bt == bouton; couper(); if (meme) return; $('lecteur').pause(); brut.currentTime = a; arret = b; saut = sans || null; brut.play().catch(() => {}); if (bt) { bouton = bt; libelle = bt.textContent; bt.textContent = 'Arrêter'; } }
+(function suivre() { if (!brut.paused) { let t = brut.currentTime; if (saut && t >= saut[0]) { t = brut.currentTime = Math.max(t, saut[1]); saut = null; } if (arret != null && t >= arret) couper(); else if (S?.texte) marque(P.findIndex(p => t >= p.coupeA && t < p.coupeB)); else dessiner(); } requestAnimationFrame(suivre); })();
 brut.onended = couper; $('lecteur').onplay = couper;
 
 // ---------- atelier ----------
 function ouvrir() {
-  vue('atelier'); couper(); brut.src = urls.brut; $('nom').textContent = S.nom; $('autre').style.display = ''; $('angle').value = ''; $('props').textContent = ''; $('texte').textContent = $('mots').textContent = ''; affiche = ''; props = []; P = S.phrases || []; sel = new Set(); coupes = new Set(); mont = null;
+  vue('atelier'); couper(); brut.src = urls.brut; $('nom').textContent = S.nom; $('autre').style.display = ''; $('angle').value = ''; $('props').textContent = ''; $('texte').textContent = ''; props = []; P = S.phrases || []; sel = new Set(); coupes = new Set(); mont = null;
   $('p-texte').hidden = !S.texte; $('p-main').hidden = S.texte; $('gauche').scrollTop = 0; scrollTo(0, 0);
   if (!S.texte) { bornes = [0, Math.min(S.duree, 60)]; pics(); maj(); return; }
   let d; P.forEach((p, i) => { if (p.para || !d) { const l = document.createElement('div'); l.className = 'para'; const h = document.createElement('button'); h.className = 'heure'; h.textContent = mmss(p.debut); h.title = "Écouter à partir d'ici"; h.onclick = () => ecouter(p.coupeA, null); d = document.createElement('div'); l.append(h, d); $('texte').append(l); }
-    const s = document.createElement('span'); s.className = 'ph'; s.dataset.i = i; s.tabIndex = 0; s.setAttribute('role', 'button'); s.textContent = p.texte; s.onclick = () => { if (!String(getSelection())) bascule(i); }; s.onkeydown = e => { if (e.key == 'Enter' || e.key == ' ') { e.preventDefault(); bascule(i); } }; d.append(s, ' '); });
-  essai(chercher)(true);
+    const s = document.createElement('span'); s.className = 'ph'; s.dataset.i = i; ecrire(s, i); d.append(s, ' '); });
+  relire(false); essai(chercher)(true);
 }
-const bascule = i => { sel.has(i) ? sel.delete(i) : sel.add(i); maj(); };
+// Un clic sur un mot gardé l'enlève du son. Un clic sur un mot barré le remet. Un clic hors du passage ajoute la phrase.
+$('texte').onclick = e => {
+  const w = e.target.closest?.('.w'), c = w?.dataset.w; if (!c || !getSelection().isCollapsed) return; if (relit) return mot(c).h > 1 || fiche(c);
+  const i = +c.split(':')[0]; if (!sel.has(i)) { sel.add(i); P[i].mots.forEach((m, k) => coupes.delete(i + ':' + k)); } else coupes.has(c) ? coupes.delete(c) : coupes.add(c); ranger(); maj(); };
+const cles = i => P[i].mots.map((m, k) => i + ':' + k), entiere = i => cles(i).every(c => coupes.has(c));
+function ranger() { for (const i of [...sel]) if (entiere(i)) { sel.delete(i); cles(i).forEach(c => coupes.delete(c)); } } // une phrase vidée sort du passage
+// Texte surligné : le garder, l'ajouter ou l'enlever.
+const choisis = () => { const g = getSelection(); if (!g.rangeCount || g.isCollapsed) return []; const r = g.getRangeAt(0), a = r.startContainer.parentElement?.closest('#texte') || r.endContainer.parentElement?.closest('#texte'); if (!a) return []; return [...document.querySelectorAll('#texte .w')].filter(s => { if (!r.intersectsNode(s) || !s.offsetParent) return false; const q = document.createRange(); q.selectNodeContents(s); return r.compareBoundaryPoints(Range.START_TO_END, q) > 0 && r.compareBoundaryPoints(Range.END_TO_START, q) < 0; }).map(s => s.dataset.w); };
+let attend; document.addEventListener('selectionchange', () => { clearTimeout(attend); attend = setTimeout(() => { const L = S?.texte && !relit ? choisis() : []; $('barre-choix').hidden = !L.length; if (L.length) $('c-oter').disabled = !L.some(c => sel.has(+c.split(':')[0]) && !coupes.has(c)); }, 120); });
+function surSelection(f) { const L = choisis(); if (!L.length) return; const m = new Set(L), ph = [...new Set(L.map(c => +c.split(':')[0]))]; f(L, m, ph); getSelection().removeAllRanges(); $('barre-choix').hidden = true; ranger(); maj(); }
+const ajouter = (L, m, ph) => ph.forEach(i => { const neuf = !sel.has(i), C = cles(i), d = C.findIndex(c => m.has(c)), f = C.findLastIndex(c => m.has(c)); sel.add(i); C.forEach((c, k) => { if (m.has(c)) coupes.delete(c); else if (neuf && (k < d || k > f)) coupes.add(c); }); });
+const oter = () => surSelection(L => L.forEach(c => sel.has(+c.split(':')[0]) && coupes.add(c)));
+for (const b of ['c-seul', 'c-ajouter', 'c-oter', 'c-ecouter']) $(b).onpointerdown = e => e.preventDefault();
+$('c-seul').onclick = () => surSelection((L, m, ph) => { sel.clear(); coupes.clear(); ajouter(L, m, ph); }); $('c-ajouter').onclick = () => surSelection(ajouter); $('c-oter').onclick = oter;
+$('c-ecouter').onclick = () => { const L = choisis(); if (L.length) ecouter(mot(L[0]).a, mot(L[L.length - 1]).b, $('c-ecouter')); };
+addEventListener('keydown', e => { if ((e.key == 'Delete' || e.key == 'Backspace') && !relit && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName) && choisis().length) { e.preventDefault(); oter(); } });
+$('b-toutgarder').onclick = () => { sel = new Set(P.keys()); coupes.clear(); maj(); }; $('b-vider').onclick = () => { sel.clear(); coupes.clear(); maj(); }; $('b-remettre').onclick = () => { coupes.clear(); maj(); };
 async function chercher(prem) {
   props = await son_({ type: 'proposer', duree: +$('duree').value, angle: $('angle').value }); $('props').textContent = '';
   for (const q of props) { const e = (t, x) => { const n = document.createElement(t); n.textContent = x; return n; }, l = e('div', ''), b = e('div', ''), ec = e('button', 'Écouter'), ch = e('button', 'Choisir'); l.className = 'prop';
-    ec.onclick = () => ecouter(q.debut, q.fin, ec); ch.onclick = () => { sel = new Set(q.phrases); maj(); (TEL ? $('droite') : document.querySelector('.ph.on'))?.scrollIntoView({ block: TEL ? 'start' : 'center', behavior: 'smooth' }); };
+    ec.onclick = () => ecouter(q.debut, q.fin, ec); ch.onclick = () => { sel = new Set(q.phrases); coupes.clear(); maj(); (TEL ? $('droite') : document.querySelector('.ph.on'))?.scrollIntoView({ block: TEL ? 'start' : 'center', behavior: 'smooth' }); };
     b.append(ec, ch); l.append(e('small', mmss(q.debut) + ', ' + dit(q.duree) + (q.raisons ? ' : ' + q.raisons : '')), b, e('p', q.phrases.map(i => P[i].texte).join(' '))); $('props').append(l); }
   if (prem === true && props[0] && !sel.size) sel = new Set(props[0].phrases); maj();
 }
@@ -147,27 +144,17 @@ function extraits() {
     if (r[1] - t > .06) o.push([t, r[1], r]); }
   return o;
 }
-let affiche = '';
 function retouche() {
-  const cle = [...sel].sort((a, b) => a - b).join();
-  if (cle != affiche || !$('mots').firstChild) { affiche = cle; $('mots').textContent = '';
-    suites().forEach((L, n) => { const d = document.createElement('p'); d.style.margin = n ? '10px 0 0' : '0'; for (const i of L) P[i].mots.forEach((m, k) => { const s = document.createElement('span'); s.className = 'm' + (m.h ? ' e' : ''); s.dataset.m = i + ':' + k; s.textContent = m.h > 1 ? 'euh ?' : m.t.replace(/([^\s])([?!])/g, '$1\u00a0$2'); d.append(s, ' '); }); $('mots').append(d); }); }
-  document.querySelectorAll('#mots .m').forEach(s => s.classList.toggle('x', coupes.has(s.dataset.m)));
+  document.querySelectorAll('#texte .ph').forEach(s => { const i = +s.dataset.i; if (sel.has(i) || s.dataset.vu) { s.dataset.vu = sel.has(i) ? 1 : ''; for (const w of s.children) w.classList.toggle('x', coupes.has(w.dataset.w)); } });
   const E = [...sel].sort((a, b) => a - b).flatMap(i => P[i].mots.map((m, k) => ({ m, i, k, c: i + ':' + k })).filter(x => x.m.h)), l = $('e-liste'); l.textContent = ''; $('euhs').hidden = !E.length;
-  $('e-titre').textContent = E.length > 1 ? E.length + ' hésitations repérées' : 'Une hésitation repérée'; const F = E.filter(x => x.m.h < 3), tous = F.every(x => coupes.has(x.c)); $('b-euhs').hidden = !F.length; $('b-euhs').textContent = tous ? 'Remettre les « euh »' : F.length > 1 ? `Couper les ${F.length} « euh »` : 'Couper le « euh »'; $('b-euhs').onclick = () => { F.forEach(x => tous ? coupes.delete(x.c) : coupes.add(x.c)); maj(); };
+  $('e-titre').textContent = E.length > 1 ? E.length + ' hésitations repérées' : 'Une hésitation repérée'; const nc = E.filter(x => coupes.has(x.c)).length; if (nc) $('e-titre').textContent += nc > 1 ? `, ${nc} coupées` : ', une coupée'; const F = E.filter(x => x.m.h < 3), tous = F.every(x => coupes.has(x.c)); $('b-euhs').hidden = !F.length; $('b-euhs').textContent = tous ? 'Remettre les « euh »' : F.length > 1 ? `Couper les ${F.length} « euh »` : 'Couper le « euh »'; $('b-euhs').onclick = () => { F.forEach(x => tous ? coupes.delete(x.c) : coupes.add(x.c)); maj(); };
   for (const { m, i, k, c } of E) { const r = document.createElement('div'), t = document.createElement('span'), e = document.createElement('button'), x = document.createElement('button'), o = coupes.has(c); r.className = 'euh' + (o ? ' x' : '');
     const av = [...(P[i - 1]?.mots || []), ...P[i].mots.slice(0, k)].slice(-3).map(q => q.t).join(' '), ap = [...P[i].mots.slice(k + 1), ...(P[i + 1]?.mots || [])].slice(0, 3).map(q => q.t).join(' ');
-    t.append(mmss(m.a) + ' : ' + av + ' ', Object.assign(document.createElement('b'), { textContent: 'euh' }), ' ' + ap + (m.h == 3 ? ' (à vérifier)' : '')); e.textContent = 'Écouter'; e.onclick = () => ecouter(Math.max(0, m.a - .8), m.b + .8, e); x.textContent = o ? 'Remettre' : 'Couper'; x.onclick = () => { o ? coupes.delete(c) : coupes.add(c); maj(); }; r.append(t, e, x); l.append(r); }
-  $('b-remettre').disabled = !coupes.size;
+    t.append(mmss(m.a) + ' : ' + av + ' ', Object.assign(document.createElement('b'), { textContent: 'euh' }), ' ' + ap + (m.h == 3 ? ' (à vérifier)' : '')); e.textContent = o ? 'Écouter la coupe' : 'Écouter'; e.onclick = () => ecouter(Math.max(0, m.a - 1), m.b + 1, e, o && [m.a, m.b]); x.textContent = o ? 'Remettre' : 'Couper'; x.onclick = () => { o ? coupes.delete(c) : coupes.add(c); maj(); }; r.append(t, e, x); l.append(r); }
+  $('b-remettre').disabled = !coupes.size; $('b-vider').disabled = !sel.size;
 }
-const choisis = () => { const g = getSelection(); if (!g.rangeCount || g.isCollapsed) return []; const r = g.getRangeAt(0); return [...document.querySelectorAll('#mots .m')].filter(s => { if (!r.intersectsNode(s)) return false; const q = document.createRange(); q.selectNodeContents(s); return r.compareBoundaryPoints(Range.START_TO_END, q) > 0 && r.compareBoundaryPoints(Range.END_TO_START, q) < 0; }); };
-document.addEventListener('selectionchange', () => { $('b-oter').disabled = !choisis().length; });
-const oter = () => { const L = choisis(); if (!L.length) return; L.forEach(s => coupes.add(s.dataset.m)); getSelection().removeAllRanges(); maj(); };
-$('b-oter').onpointerdown = e => e.preventDefault(); $('b-oter').onclick = oter; $('b-remettre').onclick = () => { coupes.clear(); maj(); };
-addEventListener('keydown', e => { if ((e.key == 'Delete' || e.key == 'Backspace') && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName) && choisis().length) { e.preventDefault(); oter(); } });
-$('mots').onclick = e => { const c = e.target.dataset?.m; if (!c || !getSelection().isCollapsed) return; coupes.has(c) ? coupes.delete(c) : coupes.add(c); maj(); };
 function maj() {
-  document.querySelectorAll('.ph').forEach(s => { const o = sel.has(+s.dataset.i); s.classList.toggle('on', o); s.setAttribute('aria-pressed', o); });
+  document.querySelectorAll('.ph').forEach(s => s.classList.toggle('on', sel.has(+s.dataset.i)));
   const L = [...sel].sort((a, b) => a - b).join(); document.querySelectorAll('.prop').forEach((x, k) => x.classList.toggle('on', props[k]?.phrases.join() == L));
   const E = extraits(), t = E.reduce((n, [a, b]) => n + b - a, 0); $('resume').textContent = !E.length ? 'Aucune phrase choisie.' : (S.texte ? sel.size + (sel.size > 1 ? ' phrases, ' : ' phrase, ') : '') + dit(t);
   if (S.texte) retouche(); else { $('h-a').textContent = fin(bornes[0]); $('h-b').textContent = fin(bornes[1]); dessiner(); }
@@ -214,6 +201,36 @@ $('onde').onpointermove = e => { if (prise >= 0) placer(prise, temps(e)); };
 $('onde').onpointerup = $('onde').onpointercancel = essai(async () => { if (prise < 0) return; const i = prise; prise = -1; placer(i, await son_({ type: 'caler', t: bornes[i] })); maj(); });
 document.querySelectorAll('[data-b]').forEach(b => b.onclick = () => { placer(b.dataset.b == 'a' ? 0 : 1, bornes[b.dataset.b == 'a' ? 0 : 1] + +b.dataset.d); maj(); });
 $('e-a').onclick = () => ecouter(bornes[0], Math.min(bornes[1], bornes[0] + 4), $('e-a')); $('e-b').onclick = () => ecouter(Math.max(bornes[0], bornes[1] - 4), bornes[1], $('e-b')); $('e-tout').onclick = () => ecouter(0, null, $('e-tout'));
+
+// ---------- correction du texte (le son ne change pas) ----------
+const DOUTE = .95, espace = t => t.replace(/([^\s])([?!])/g, '$1\u00a0$2'), nu = t => t.replace(/^[«"(]+|[.,;:!?…»")]+$/g, '');
+const NOMBRE = /\d|^(onze|douze|treize|quatorze|quinze|seize|vingt|trente|quarante|cinquante|soixante|cents?|mille|millions?)$/i;
+let relit = false, file = [], ouverte = null;
+const mot = c => { const [i, k] = c.split(':'); return P[i].mots[k]; };
+function nature(i, k) { const m = P[i].mots[k], t = nu(m.t); if (m.h || m.ok) return ''; if (m.s < DOUTE) return 'doute'; if (NOMBRE.test(t)) return 'nom'; const v = P[i].mots[k - 1]; return k && v && !/[.?!…]$/.test(v.t) && /^([ldnmsjc]'|qu')?\p{Lu}/u.test(t) && t.length > 1 ? 'nom' : ''; }
+function ecrire(s, i) { s.textContent = ''; P[i].mots.forEach((m, k) => { if (!m.t) return; const w = document.createElement('span'), n = nature(i, k); w.className = 'w' + (n ? ' ' + n : '') + (m.h ? ' e' : '') + (m.h > 1 ? ' e2' : '') + (coupes.has(i + ':' + k) ? ' x' : ''); w.dataset.w = i + ':' + k; w.textContent = m.h > 1 ? 'euh' : espace(m.t); if (s.firstChild) s.append(' '); s.append(w); }); P[i].texte = P[i].mots.filter(m => m.h != 2 && m.h != 3 && m.t).map(m => m.t.replace(/([^\s])([?!])/g, '$1 $2')).join(' '); }
+const liste = n => { const vus = new Set(), o = []; P.forEach((p, i) => p.mots.forEach((m, k) => { if (nature(i, k) != n) return; const c = nu(m.t).toLowerCase(); if (n == 'nom' && vus.has(c)) return; vus.add(c); o.push(i + ':' + k); })); return o; };
+function relire(oui) {
+  relit = oui; $('texte').classList.toggle('relit', oui); $('b-choisir').classList.toggle('on', !oui); $('b-corriger').classList.toggle('on', oui); $('n-choisir').hidden = $('euhs').hidden = oui; if (!oui && S?.texte) retouche(); getSelection().removeAllRanges(); $('texte').classList.toggle('monte', !oui); $('n-corriger').hidden = !oui; if (!oui) fermerFiche();
+  const d = liste('doute').length, n = liste('nom').length; $('b-doutes').textContent = d ? `Relire ${d > 1 ? 'les ' + d + ' mots douteux' : 'le mot douteux'}` : 'Aucun mot douteux'; $('b-doutes').disabled = !d; $('b-noms').textContent = n ? `Relire les noms et les nombres (${n})` : 'Aucun nom à relire'; $('b-noms').disabled = !n;
+}
+$('b-choisir').onclick = () => relire(false); $('b-corriger').onclick = () => relire(true);
+$('b-doutes').onclick = () => { file = liste('doute'); fiche(file[0]); }; $('b-noms').onclick = () => { file = liste('nom'); fiche(file[0]); };
+function fermerFiche() { ouverte = null; file = []; $('fiche').hidden = true; document.querySelector('.w.la')?.classList.remove('la'); }
+const autour = c => { const [i, k] = c.split(':').map(Number), av = [...(P[i - 1]?.mots || []), ...P[i].mots.slice(0, k)].filter(m => !(m.h > 1)).slice(-6), ap = [...P[i].mots.slice(k + 1), ...(P[i + 1]?.mots || [])].filter(m => !(m.h > 1)).slice(0, 6); return [av, ap]; };
+function jouer() { if (!ouverte) return; const m = mot(ouverte), [av, ap] = autour(ouverte); ecouter(Math.max(m.a - 1.6, (av.at(-3) || m).a), Math.min(m.b + 1.4, (ap[2] || m).b), $('f-ecouter')); }
+function fiche(c) {
+  if (!file.includes(c)) file = []; ouverte = c; const m = mot(c), [av, ap] = autour(c), T = a => a.map(x => espace(x.t)).join(' ');
+  document.querySelector('.w.la')?.classList.remove('la'); const w = document.querySelector(`.w[data-w="${c}"]`); w?.classList.add('la'); $('fiche').hidden = false; w?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  $('f-rang').textContent = file.length ? `${file.indexOf(c) + 1} sur ${file.length}` : 'Corriger ce mot'; $('f-phrase').replaceChildren(T(av) + ' ', Object.assign(document.createElement('b'), { textContent: espace(m.t) }), ' ' + T(ap)); $('f-mot').value = m.t;
+  const n = P.reduce((s, p) => s + p.mots.filter(x => x != m && x.t && nu(x.t) == nu(m.t)).length, 0), nom = /\p{Lu}/u.test(nu(m.t)); $('f-partout').hidden = !n || nu(m.t).length < 3; $('f-tous').checked = nom && n > 0; $('f-n').textContent = n > 1 ? `Corriger aussi les ${n} autres « ${nu(m.t)} »` : `Corriger aussi l'autre « ${nu(m.t)} »`;
+  $('f-suite').textContent = file.length ? 'Passer' : 'Fermer'; if (!TEL) { $('f-mot').focus({ preventScroll: true }); $('f-mot').select(); } jouer();
+}
+function suite() { const i = file.indexOf(ouverte); if (i >= 0 && i + 1 < file.length) return fiche(file[i + 1]); const f = file.length; couper(); fermerFiche(); relire(true); if (f) msg('Relecture terminée.'); }
+$('f-ecouter').onclick = jouer; $('f-suite').onclick = suite;
+$('fiche').onsubmit = e => { e.preventDefault(); if (!ouverte) return; const m = mot(ouverte), avant = m.t, t = $('f-mot').value.trim().replace(/\s+/g, ' '), partout = !$('f-partout').hidden && $('f-tous').checked;
+  P.forEach((p, i) => { let n = 0; for (const x of p.mots) if (x == m) { x.t = t; x.ok = 1; n = 1; } else if (partout && x.t && nu(x.t) == nu(avant)) { x.t = x.t.replace(nu(avant), () => nu(t)); x.ok = 1; n = 1; } if (n) ecrire(document.querySelector(`.ph[data-i="${i}"]`), i); });
+  if (t != avant) { retouche(); document.querySelectorAll('.prop p').forEach((x, k) => x.textContent = props[k].phrases.map(i => P[i].texte).join(' ')); } suite(); };
 
 // ---------- sorties ----------
 function telecharger(b, nom) { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nom.replace(/[<>:"/\\|?*]/g, ''); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }

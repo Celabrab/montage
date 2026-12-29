@@ -14,3 +14,10 @@ Basas => Bazas
 ARM => REM
 Softer de Guyenne => Sauveterre-de-Guyenne
 Softer => Sauveterre
+SERM
+CERM => SERM
+C.E.R.M. => SERM
+Mako => Macau
+Saint-Marien => Saint-Mariens
+ROR métropolitain => RER métropolitain
+Saint-Makar => Saint-Macaire
