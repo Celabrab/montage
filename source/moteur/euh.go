@@ -5,7 +5,7 @@ import (
 	"regexp"
 )
 
-var euhEcrit = regexp.MustCompile(`(?i)^[«"(]*(e+u+h+|h?e+u+h*|h+u+m+|h+m+|m+h+|m{2,})[.,…!?)»"]*$`)
+var euhEcrit = regexp.MustCompile(`(?i)^[«"(]*(e+u+h+|h+e+u+h*|h+u+m+|h+m+|m+h+|m{2,})[.,…!?)»"]*$`)
 
 const stab, long = 8.0, 0.28
 
@@ -133,8 +133,20 @@ func (n Niveaux) CalerMots(ph []Phrase, pcm []int16) {
 			if d := s[1] - s[0]; d < long && !(trouDuTexte && d >= 0.17) {
 				continue
 			}
-			if (k > 0 && p.Mots[k-1].Euh == 1) || (k < len(p.Mots) && p.Mots[k].Euh == 1) {
+			// Le même « euh », déjà écrit juste à côté.
+			ecrit := false
+			for q := max(0, k-2); q < min(len(p.Mots), k+2); q++ {
+				ecrit = ecrit || (p.Mots[q].Euh == 1 && (q == k-1 || q == k || math.Abs(p.Mots[q].Debut-s[0]) < 0.6))
+			}
+			if ecrit {
 				continue
+			}
+			// Un seul « euh » dont le timbre change en route : on le garde en un morceau.
+			if z := len(tr) - 1; z >= 0 && tr[z].p == i && s[0]-tr[z].s[1] < 0.35 {
+				if tr[z].k == k || s[0]-tr[z].s[1] < 0.06 {
+					tr[z].s[1] = s[1]
+					continue
+				}
 			}
 			tr = append(tr, trou{i, k, s})
 		}

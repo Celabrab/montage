@@ -1,10 +1,7 @@
 REM Montage utilise ces composants libres :
-- Parakeet TDT 0.6B v3, NVIDIA, licence CC BY 4.0, converti pour ONNX par le projet sherpa-onnx (modèle « int8 », poids découpés en morceaux).
-  https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3
 - Kroko ASR, modèle français « community » du 6 août 2025, Banafo, licence CC BY-SA, converti par le projet sherpa-onnx. Fichier de l'encodeur découpé en deux.
   https://huggingface.co/Banafo/Kroko-ASR
 - ONNX Runtime Web, Microsoft, licence MIT. https://github.com/microsoft/onnxruntime
-- parakeet.js (calcul du spectre), licence MIT. https://www.npmjs.com/package/parakeet.js
 - DeepFilterNet 3, licences MIT et Apache 2.0, paquet @lofcz/deepfilternet-web. Trois seuils ont été alignés sur le programme officiel.
   https://github.com/Rikorose/DeepFilterNet
 - LAME, licence LGPL, paquet wasm-media-encoders (MIT). https://lame.sourceforge.io

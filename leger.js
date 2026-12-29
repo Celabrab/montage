@@ -1,4 +1,4 @@
-// Transcription légère (70 Mo), pour le téléphone. Le son est lu par morceaux de 1,3 s : la mémoire n'augmente pas avec la durée.
+// Transcription en français seulement (70 Mo). Le son est lu par morceaux de 1,3 s : la mémoire n'augmente pas avec la durée.
 import * as ort from './ort.wasm.min.mjs';
 import { chargeur, confiance } from './charge.js';
 const N = 512, NB = 80, T = 141, PAS = 128;
@@ -34,25 +34,27 @@ function etats() {
   LX.forEach((n, i) => { for (let j = 0; j < n; j++, k++) { const g = GAUCHE[i], h = TETE[i], c = NOYAU[i] >> 1; e['cached_key_' + k] = vide([g, 1, 32 * h]); e['cached_nonlin_attn_' + k] = vide([1, 1, g, DIM[i] * 3 / 4]); e['cached_val1_' + k] = vide([g, 1, 12 * h]); e['cached_val2_' + k] = vide([g, 1, 12 * h]); e['cached_conv1_' + k] = vide([1, DIM[i], c]); e['cached_conv2_' + k] = vide([1, DIM[i], c]); } });
   e.embed_states = vide([1, 128, 3, 19]); e.processed_lens = new ort.Tensor('int64', BigInt64Array.of(0n), [1]); return e;
 }
-async function transcrire(x, id) {
+async function transcrire(x) {
   let E = etats(), prec = [0, 0], D = null; const tokens = [], temps = [], surs = [], total = Math.ceil(x.length / 160) + 60;
   for (let f0 = 0; f0 < total; f0 += PAS) {
     const X = new Float32Array(T * NB); for (let i = 0; i < T; i++) trame(x, f0 + i, x.length, X, i * NB);
     const r = await enc.run({ x: new ort.Tensor('float32', X, [1, T, NB]), ...E });
     for (const k in E) E[k] = r['new_' + k];
     const S = r.encoder_out, n = S.dims[1];
-    for (let t = 0; t < n; t++) for (let q = 0; q < 3; q++) {
-      D ??= (await dec.run({ y: new ort.Tensor('int64', BigInt64Array.from(prec.map(BigInt)), [1, 2]) })).decoder_out;
-      const y = (await joi.run({ encoder_out: new ort.Tensor('float32', S.data.slice(t * 512, t * 512 + 512), [1, 512]), decoder_out: D })).logit.data;
-      let k = 0; for (let i = 1; i < y.length; i++) if (y[i] > y[k]) k = i;
-      if (!k || k == 4) break; // blanc
-      tokens.push(mots[k]); temps.push(Math.max(0, f0 * .01 + t * .04 - RETARD)); surs.push(confiance(y, k, 1, y.length)); prec = [prec[1], k]; D = null; break;
+    for (let t = 0; t < n;) { // tous les instants d'un coup, puis on reprend après chaque morceau de mot trouvé
+      D ??= (await dec.run({ y: new ort.Tensor('int64', BigInt64Array.from(prec.map(BigInt)), [1, 2]) })).decoder_out.data;
+      const m = Math.min(LOT, n - t), d = new Float32Array(m * 512); for (let i = 0; i < m; i++) d.set(D, i * 512);
+      const Y = (await joi.run({ encoder_out: new ort.Tensor('float32', S.data.slice(t * 512, (t + m) * 512), [m, 512]), decoder_out: new ort.Tensor('float32', d, [m, 512]) })).logit.data, v = Y.length / m;
+      let i = 0; for (; i < m; i++) { const y = Y.subarray(i * v, i * v + v); let k = 0; for (let j = 1; j < v; j++) if (y[j] > y[k]) k = j;
+        if (!k || k == 4) continue; // blanc
+        tokens.push(mots[k]); temps.push(Math.max(0, f0 * .01 + (t + i) * .04 - RETARD)); surs.push(confiance(y, k, 1, v)); prec = [prec[1], k]; D = null; i++; break; }
+      t += i;
     }
     postMessage({ suivi: Math.min(1, (f0 + PAS) / total), lecture: true });
   }
   return { tokens, temps, surs };
 }
-const RETARD = .2; // ce moteur date les sons un peu tard
+const LOT = 8, RETARD = .2; // ce moteur date les sons un peu tard
 onmessage = async ({ data: m }) => { try {
   if (m.type === 'ouvrir') { let der = 0; await ouvrir(m.fils, (p, neuf) => { if (performance.now() - der > 200) { der = performance.now(); postMessage({ suivi: p, neuf }); } }); postMessage({ id: m.id, ok: true }); }
   else postMessage({ id: m.id, ...(await transcrire(m.pcm)) });

@@ -244,7 +244,7 @@ func finPhrase(s string) bool {
 	return strings.HasSuffix(s, ".") || strings.HasSuffix(s, "?") || strings.HasSuffix(s, "!") || strings.HasSuffix(s, "…")
 }
 
-// Phrases regroupe les mots. Une phrase de plus de 18 s est ouverte à la première vraie pause.
+// Phrases regroupe les mots. Une phrase de plus de 12 s est ouverte à la première vraie pause.
 func Phrases(mots []Mot) []Phrase {
 	var out []Phrase
 	var cur []Mot
@@ -268,7 +268,7 @@ func Phrases(mots []Mot) []Phrase {
 		}
 		duree := m.Fin - cur[0].Debut
 		virgule := strings.HasSuffix(m.Texte, ",")
-		if finPhrase(m.Texte) || pause > 2.5 || (duree > 18 && (pause > 0.45 || (virgule && pause > 0.15))) || duree > 35 {
+		if finPhrase(m.Texte) || pause > 2.5 || (duree > 12 && (pause > 0.4 || (virgule && pause > 0.15))) || duree > 35 {
 			fermer()
 		}
 	}
@@ -350,6 +350,26 @@ func question(p Phrase) bool { return strings.HasSuffix(strings.TrimRight(p.Text
 // Proposer classe toutes les suites de phrases de la bonne durée et rend les meilleures, sans chevauchement.
 // C'est un classement par indices (début et fin nets, thème, vécu, hésitations) : l'outil ne comprend pas le fond.
 func Proposer(ph []Phrase, duree float64, angle string, nb int) []Proposition {
+	return proposer(ph, duree, angle, nb, len(ph), -1)
+}
+
+// Autour rend le meilleur passage qui contient les phrases a à b.
+func Autour(ph []Phrase, duree float64, a, b int) []Proposition {
+	if a < 0 || b < a || b >= len(ph) {
+		return nil
+	}
+	if o := proposer(ph, duree, "", 1, a, b); len(o) > 0 && o[0].Phrases[0] <= a && o[0].Phrases[len(o[0].Phrases)-1] >= b {
+		return o
+	}
+	p := Proposition{Debut: ph[a].CoupeA, Fin: ph[b].CoupeB, Duree: ph[b].CoupeB - ph[a].CoupeA}
+	for k := a; k <= b; k++ {
+		p.Phrases = append(p.Phrases, k)
+	}
+	return []Proposition{p}
+}
+
+// proposer ne garde que les suites qui commencent au plus tard à la phrase iMax et finissent au plus tôt à jMin.
+func proposer(ph []Phrase, duree float64, angle string, nb, iMax, jMin int) []Proposition {
 	if len(ph) == 0 {
 		return nil
 	}
@@ -379,6 +399,9 @@ func Proposer(ph []Phrase, duree float64, angle string, nb int) []Proposition {
 
 	var cands []Proposition
 	for i := range ph {
+		if i > iMax {
+			break
+		}
 		for j := i; j < len(ph); j++ {
 			d := 0.0
 			for k := i; k <= j; k++ {
@@ -387,6 +410,9 @@ func Proposer(ph []Phrase, duree float64, angle string, nb int) []Proposition {
 			d = math.Min(d, ph[j].CoupeB-ph[i].CoupeA)
 			if d > duree*1.25+2 {
 				break
+			}
+			if j < jMin {
+				continue
 			}
 			entiere := i > 0 && question(ph[i-1]) && (j+1 == len(ph) || question(ph[j+1]))
 			if d < duree*0.6 && !(entiere && d > duree*0.4) && !(i == 0 && j == len(ph)-1) {
@@ -489,7 +515,7 @@ func Proposer(ph []Phrase, duree float64, angle string, nb int) []Proposition {
 	}
 	sort.SliceStable(cands, func(a, b int) bool { return cands[a].score > cands[b].score })
 	var out []Proposition
-	for _, tol := range []float64{0, 0.35} {
+	for _, tol := range []float64{0, 0.35, 0.6} {
 		for _, c := range cands {
 			if len(out) == nb {
 				break

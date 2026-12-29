@@ -1,8 +1,11 @@
-import { enMots, accorder, jetons } from './accord.js?v=5';
+import { enMots, jetons, norme } from './accord.js?v=6';
 // REM Montage, version navigateur. Tout se passe sur l'appareil : aucun son n'est envoyé.
 const $ = i => document.getElementById(i), SR = 48000;
 const TEL = /iPhone|iPad|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
 const memo = { lire: k => { try { return sessionStorage.getItem(k); } catch { return null; } }, ecrire: (k, v) => { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch {} } };
+
+// L'ancien moteur (670 Mo) ne sert plus : on rend la place.
+try { caches.open('rem-modele-1').then(async c => { for (const r of await c.keys()) if (!r.url.includes('/leger/')) c.delete(r); }).catch(() => {}); } catch {}
 
 // Service de fond : page utilisable sans Internet, et transcription plus rapide.
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').then(async () => {
@@ -19,10 +22,28 @@ function fil(url) {
     fermer() { w && w.terminate(); w = null; for (const p of attente.values()) p[1](Error('annulé')); attente.clear(); } };
   return o;
 }
-// Sur un téléphone ou un ordinateur à petite mémoire : moteur léger (70 Mo). Ailleurs : le plus juste (670 Mo).
-const LEGER = TEL || (navigator.deviceMemory || 8) < 6;
-const son = fil('son.js?v=5'), voix = fil('voix.js?v=5'), francais = fil('leger.js?v=5'); let voixPrete = null;
-const son_ = async (m, t) => (await son.demander(m, t)).r;
+const son = fil('son.js?v=6'), CPU = navigator.hardwareConcurrency || 1, FORT = !TEL && (navigator.deviceMemory || 8) >= 4;
+// Transcription : un seul moteur, qui ne connaît que le français. Sur ordinateur, plusieurs exemplaires se partagent le son.
+let oreilles = []; const lacher = () => { oreilles.forEach(o => o.fermer()); oreilles = []; };
+async function transcrire(x, coupes16, duree, ouverture, lecture) {
+  const nb = FORT ? Math.max(1, Math.min(4, CPU > 4 ? CPU >> 1 : CPU - 1, Math.ceil(duree / 60))) : 1, fils = crossOriginIsolated && nb == 1 ? Math.max(1, Math.min(4, CPU > 4 ? CPU >> 1 : CPU)) : 1;
+  const parts = [], but = nb > 1 ? Math.max(60, duree / nb / 2) : 1e9; let p = null;
+  for (const [a, b] of coupes16) { if (!p || p.b - p.a >= but) parts.push(p = { a, b }); else p.b = b; }
+  oreilles = Array.from({ length: nb }, () => fil('leger.js?v=6')); const eq = oreilles, file = parts.slice(), M = parts.map(() => null); let panne = null;
+  const suivi = () => lecture(parts.reduce((n, q) => n + (q.fait || 0) * (q.b - q.a), 0) / duree);
+  eq[0].suivi = ouverture; await eq[0].demander({ type: 'ouvrir', fils }); lecture(0, true);
+  await Promise.all(eq.map(async (o, k) => { let q;
+    try { if (k) await o.demander({ type: 'ouvrir', fils });
+      while (q = file.shift()) { const d = Math.max(0, q.a - 4), y = x.slice(Math.round(d * 16000), Math.round((q.b + 1) * 16000)), c = q; o.suivi = e => { if (e.lecture) { c.fait = e.suivi; suivi(); } };
+        M[parts.indexOf(q)] = enMots(await o.demander({ type: 'lire', pcm: y }, [y.buffer]), d).filter(m => (m.a >= c.a || c == parts[0]) && (m.a < c.b || c == parts[parts.length - 1])); }
+    } catch (e) { panne = e; if (q) { q.fait = 0; file.unshift(q); } } o.fermer(); }));
+  if (M.includes(null)) { // un exemplaire a manqué de mémoire : on finit avec un seul
+    if (panne?.message == 'annulé' || nb == 1) throw panne; const o = fil('leger.js?v=6'); oreilles = [o]; await o.demander({ type: 'ouvrir', fils: 1 });
+    for (const q of parts) { const n = parts.indexOf(q); if (M[n]) continue; const d = Math.max(0, q.a - 4); o.suivi = e => { if (e.lecture) { q.fait = e.suivi; suivi(); } }; M[n] = enMots(await o.demander({ type: 'lire', pcm: x.slice(Math.round(d * 16000), Math.round((q.b + 1) * 16000)) }), d).filter(m => m.a >= q.a && m.a < q.b); }
+  }
+  lacher(); return M.flat();
+}
+const son_ = async (m, t) => (await son.demander(m, t)).r, atelier = fil('son.js?v=6'); // un second fil pour les longs calculs : la recherche ne les attend pas
 
 let S = null, P = [], props = [], sel = new Set(), coupes = new Set(), bornes = [0, 0], mont = null, mode = 'apres', tour = 0, charge, travail = 0, urls = {};
 const mmss = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -35,7 +56,7 @@ const avance = (t, p, note) => { $('t-titre').textContent = t; $('t-barre').styl
 const voie = () => document.querySelector('[name=voie]:checked').value;
 
 // ---------- accueil ----------
-$('n-texte').textContent = `La première fois, la page télécharge ${LEGER ? 70 : 740} Mo. Ensuite, elle s'en souvient et marche même sans Internet.`;
+$('n-texte').textContent = `La première fois, la page télécharge 70 Mo. Ensuite, elle s'en souvient et marche même sans Internet.`;
 document.querySelector('[name=voie][value=texte]').checked = true;
 if (memo.lire('transcription')) { memo.ecrire('transcription', null); document.querySelector('[name=voie][value=main]').checked = true; msg("La page s'est fermée pendant la transcription, sans doute faute de mémoire. Choisis ton passage à la main.", 12000); }
 $('depot').onclick = () => $('fichier').click();
@@ -44,7 +65,7 @@ $('fichier').onchange = e => { const f = e.target.files[0]; importer(f); e.targe
 addEventListener('dragover', e => { e.preventDefault(); $('depot').classList.add('sur'); }); addEventListener('dragleave', () => $('depot').classList.remove('sur'));
 addEventListener('drop', e => { e.preventDefault(); $('depot').classList.remove('sur'); if ($('v-accueil').classList.contains('on')) importer(e.dataTransfer.files[0]); });
 function accueil() { travail++; couper(); $('lecteur').pause(); memo.ecrire('transcription', null); S = null; mont = null; for (const k in urls) URL.revokeObjectURL(urls[k]); urls = {}; $('nom').textContent = ''; $('autre').style.display = 'none'; vue('v-accueil'); }
-$('autre').onclick = accueil; $('b-reprendre').onclick = accueil; $('b-annuler').onclick = () => { francais.fermer(); voix.fermer(); voixPrete = null; accueil(); };
+$('autre').onclick = accueil; $('b-reprendre').onclick = accueil; $('b-annuler').onclick = () => { lacher(); accueil(); };
 function echec(e) { if (e.message == 'annulé') return; vue('v-erreur'); $('e-txt').textContent = e.message; }
 
 const wavMono = x => { const b = new ArrayBuffer(44 + 2 * x.length), v = new DataView(b), t = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
@@ -68,22 +89,9 @@ async function importer(f) {
     if (texte) {
       memo.ecrire('transcription', '1');
       try { navigator.storage?.persist?.(); } catch {}
-      let t0 = 0, part = [0, 1]; const reste = p => { const r = (performance.now() - t0) / 1000 / p * (1 - p); return r > 75 ? `Encore ${Math.ceil(r / 60)} minutes environ` : 'Encore une minute au plus'; };
-      const suivre = (n, sur) => d => { if (moi != travail) return; if (d.lecture) { const p = d.suivi * part[1]; avance('Transcription', p * 100, p > .03 ? reste(p) : 'Écoute du début'); } else if (d.pret) avance('Démarrage de la transcription', 100, 'Cela prend quelques secondes.'); else avance(d.neuf ? 'Téléchargement de la transcription, une seule fois' : 'Ouverture de la transcription', d.suivi * 100, d.neuf && sur > 1 ? `Fichier ${n} sur ${sur}, ${Math.round(d.suivi * 100)} %` : undefined); };
-      const cpu = navigator.hardwareConcurrency || 1, fils = crossOriginIsolated ? Math.max(1, Math.min(8, cpu > 4 ? cpu >> 1 : cpu)) : 1;
-      // 1. Le moteur français, léger, lit tout le son d'un trait.
-      francais.suivi = suivre(1, LEGER ? 1 : 2); part[1] = LEGER ? 1 : .2;
-      await francais.demander({ type: 'ouvrir', fils: Math.min(fils, 4) }); stop(); t0 = performance.now();
-      const B = enMots(await francais.demander({ type: 'lire', pcm: x16 }), 0); stop(); francais.fermer();
-      // 2. Sur ordinateur, le moteur précis lit à son tour, et les deux textes sont comparés.
-      let M = B;
-      if (!LEGER) {
-        const pause = performance.now(); voix.suivi = suivre(2, 2);
-        voixPrete ??= voix.demander({ type: 'ouvrir', fils }).catch(e => { voixPrete = null; voix.fermer(); throw e; });
-        await voixPrete; stop(); t0 += performance.now() - pause; const A = [];
-        for (const [a, b] of morceaux) { const p = .2 + .8 * a / s.duree; avance('Transcription', p * 100, reste(p)); const x = x16.slice(a * 16000 | 0, b * 16000 | 0); A.push(...enMots(await voix.demander({ type: 'lire', pcm: x }, [x.buffer]), a)); stop(); }
-        const r = accorder(A, B); M = r.mots; console.info('Passages repris du moteur français :', r.anglais, 'en anglais,', r.trous, 'sautés');
-      }
+      let t0 = 0; const reste = p => { const r = (performance.now() - t0) / 1000 / p * (1 - p); return r > 75 ? `Encore ${Math.ceil(r / 60)} minutes environ` : 'Encore une minute au plus'; };
+      const ouverture = d => { if (moi != travail) return; if (d.pret) avance('Démarrage de la transcription', 100, 'Cela prend quelques secondes.'); else if (d.suivi != null && !d.lecture) avance(d.neuf ? 'Téléchargement de la transcription, une seule fois' : 'Ouverture de la transcription', d.suivi * 100); };
+      const M = await transcrire(x16, morceaux, s.duree, ouverture, (p, debut) => { if (debut) t0 = performance.now(); if (moi == travail) avance('Transcription', p * 100, p > .03 ? reste(p) : 'Écoute du début'); }); stop();
       avance('Dernières vérifications', 100, 'Je cherche les « euh ».'); const complet = [jetons(M, s.duree)];
       s.phrases = await son_({ type: 'phrases', morceaux: complet }); stop(); memo.ecrire('transcription', null); 
       if (!s.phrases || !s.phrases.length) { s.texte = false; msg("Je n'ai entendu aucune parole. Choisis ton passage à la main.", 9000); }
@@ -103,7 +111,7 @@ brut.onended = couper; $('lecteur').onplay = couper;
 
 // ---------- atelier ----------
 function ouvrir() {
-  vue('atelier'); couper(); brut.src = urls.brut; $('nom').textContent = S.nom; $('autre').style.display = ''; $('angle').value = ''; $('props').textContent = ''; $('texte').textContent = ''; props = []; P = S.phrases || []; sel = new Set(); coupes = new Set(); mont = null;
+  vue('atelier'); couper(); brut.src = urls.brut; $('nom').textContent = S.nom; place = 0; $('autre').style.display = ''; $('angle').value = ''; $('props').textContent = ''; $('n-props').hidden = $('b-autres').hidden = true; $('texte').textContent = ''; props = []; reserve = []; P = S.phrases || []; sel = new Set(); coupes = new Set(); mont = null;
   $('p-texte').hidden = !S.texte; $('p-main').hidden = S.texte; $('gauche').scrollTop = 0; scrollTo(0, 0);
   if (!S.texte) { bornes = [0, Math.min(S.duree, 60)]; pics(); maj(); return; }
   let d; P.forEach((p, i) => { if (p.para || !d) { const l = document.createElement('div'); l.className = 'para'; const h = document.createElement('button'); h.className = 'heure'; h.textContent = mmss(p.debut); h.title = "Écouter à partir d'ici"; h.onclick = () => ecouter(p.coupeA, null); d = document.createElement('div'); l.append(h, d); $('texte').append(l); }
@@ -127,14 +135,42 @@ $('c-seul').onclick = () => surSelection((L, m, ph) => { sel.clear(); coupes.cle
 $('c-ecouter').onclick = () => { const L = choisis(); if (L.length) ecouter(mot(L[0]).a, mot(L[L.length - 1]).b, $('c-ecouter')); };
 addEventListener('keydown', e => { if ((e.key == 'Delete' || e.key == 'Backspace') && !relit && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName) && choisis().length) { e.preventDefault(); oter(); } });
 $('b-toutgarder').onclick = () => { sel = new Set(P.keys()); coupes.clear(); maj(); }; $('b-vider').onclick = () => { sel.clear(); coupes.clear(); maj(); }; $('b-remettre').onclick = () => { coupes.clear(); maj(); };
-async function chercher(prem) {
-  props = await son_({ type: 'proposer', duree: +$('duree').value, angle: $('angle').value }); $('props').textContent = '';
-  for (const q of props) { const e = (t, x) => { const n = document.createElement(t); n.textContent = x; return n; }, l = e('div', ''), b = e('div', ''), ec = e('button', 'Écouter'), ch = e('button', 'Choisir'); l.className = 'prop';
-    ec.onclick = () => ecouter(q.debut, q.fin, ec); ch.onclick = () => { sel = new Set(q.phrases); coupes.clear(); maj(); (TEL ? $('droite') : document.querySelector('.ph.on'))?.scrollIntoView({ block: TEL ? 'start' : 'center', behavior: 'smooth' }); };
-    b.append(ec, ch); l.append(e('small', mmss(q.debut) + ', ' + dit(q.duree) + (q.raisons ? ' : ' + q.raisons : '')), b, e('p', q.phrases.map(i => P[i].texte).join(' '))); $('props').append(l); }
-  if (prem === true && props[0] && !sel.size) sel = new Set(props[0].phrases); maj();
+let reserve = [];
+const decoupe = t => norme(t.replace(/[\s\u00a0'’-]+/g, ' ')) && t.split(/[\s\u00a0'’-]+/).map(norme).filter(Boolean);
+// Retrouve une suite de mots exacte dans le texte, même à cheval sur deux phrases.
+function occurrences(q) {
+  const Q = decoupe(q) || [], T = [], o = []; if (!Q.length) return o; P.forEach((p, i) => p.mots.forEach((m, k) => { if (m.t && !(m.h > 1)) for (const w of decoupe(m.t) || []) T.push([w, i, k]); }));
+  for (let a = 0; a + Q.length <= T.length; a++) if (Q.every((w, j) => T[a + j][0] == w)) { o.push([T[a], T[a + Q.length - 1]]); a += Q.length - 1; } return o;
 }
-$('b-prop').onclick = essai(() => chercher()); $('duree').onchange = essai(() => chercher()); $('angle').onkeydown = e => { if (e.key == 'Enter') essai(chercher)(); };
+// Les trois meilleurs d'abord, puis des passages pris au début, au milieu et à la fin.
+function etaler(L) { const o = L.slice(0, 3), r = L.slice(3), Z = [[], [], []]; for (const q of r) Z[Math.min(2, Math.floor(q.debut / S.duree * 3))].push(q); while (Z.some(z => z.length)) o.push(...Z.map(z => z.shift()).filter(Boolean)); return o; }
+async function chercher(prem) {
+  const q = $('angle').value.trim(), duree = +$('duree').value; let L = [], note = ''; const O = q ? occurrences(q) : [];
+  document.querySelectorAll('.w.trouve').forEach(w => w.classList.remove('trouve'));
+  for (const [[, i, k], [, j, l]] of O) for (let a = i; a <= j; a++) for (let b = a == i ? k : 0; b <= (a == j ? l : P[a].mots.length - 1); b++) document.querySelector(`.w[data-w="${a}:${b}"]`)?.classList.add('trouve');
+  if (O.length > 8) L = (await son_({ type: 'proposer', duree, angle: q, nb: 60 })).filter(x => /ton sujet/.test(x.raisons || ''));
+  if (L.length) note = `« ${q} » est dit ${O.length} fois. Voici les meilleurs passages.`;
+  else if (O.length) { for (const o of O.slice(0, 60)) { const [[, i, k], [, j]] = o, d = L.find(x => x.phrases.includes(i) && x.phrases.includes(j)), h = mmss(P[i].mots[k].a); if (d) { if (!d.heures.includes(h)) d.heures.push(h); } else { const [x] = await son_({ type: 'autour', duree, a: i, b: j }); if (x) L.push({ ...x, ou: o, heures: [h] }); } }
+    note = `« ${q} » est dit ${O.length > 1 ? O.length + ' fois' : 'une fois'}. ${L.length > 1 ? 'Chaque passage est' : 'Le passage est'} pris autour.`; for (const x of L) x.raisons = `« ${q} » à ${x.heures.join(', ')}`; }
+  else { L = await son_({ type: 'proposer', duree, angle: q, nb: 60 }); if (q) { const T = L.filter(x => /ton sujet/.test(x.raisons || '')); if (T.length) { L = T; note = `Je ne trouve pas « ${q} » mot pour mot. Ces passages en parlent.`; } else { L = etaler(L); note = `Je ne trouve pas « ${q} » dans le texte. Essaie un seul mot, ou choisis parmi ces passages.`; } } else L = etaler(L); }
+  $('n-props').textContent = note; $('n-props').hidden = !note; props = L.slice(0, 3); reserve = L.slice(3);
+  if (prem === true && props[0] && !sel.size) sel = new Set(props[0].phrases); lister(); maj();
+}
+const dedans = q => q.phrases.every(i => sel.has(i));
+function prendre(q, seul) { if (seul) { sel.clear(); coupes.clear(); } q.phrases.forEach(i => { sel.add(i); cles(i).forEach(c => coupes.delete(c)); }); maj(); if (TEL) $('droite').scrollIntoView({ block: 'start', behavior: 'smooth' }); else msg(seul ? 'Passage choisi. Il est en jaune dans le texte.' : 'Passage ajouté. Il est en jaune dans le texte.'); }
+function lister() {
+  $('props').textContent = ''; const e = (t, x, c) => { const n = document.createElement(t); n.textContent = x; if (c) n.className = c; return n; };
+  for (const q of props) { const l = e('div', '', 'prop'), b = e('div', ''), ec = e('button', 'Écouter'), ch = e('button', 'Choisir', 'ch'), aj = e('button', 'Ajouter', 'aj'), p = e('p', '');
+    ec.onclick = () => ecouter(q.debut, q.fin, ec); ch.onclick = () => prendre(q, true); aj.onclick = () => prendre(q); aj.title = 'Garder aussi ce passage, en plus du reste';
+    if (q.ou) { const [[, i, k], [, j, m]] = q.ou, W = q.phrases.flatMap(x => P[x].mots.map((v, y) => ({ v, x, y })).filter(z => z.v.t && !(z.v.h > 1))), a = W.findIndex(z => z.x == i && z.y == k), f = W.findIndex(z => z.x == j && z.y == m), T = L => L.map(z => espace(z.v.t)).join(' '); p.append((a > 8 ? '… ' : '') + T(W.slice(Math.max(0, a - 8), a)) + ' ', e('b', T(W.slice(a, f + 1))), ' ' + T(W.slice(f + 1))); }
+    else p.textContent = q.phrases.map(i => P[i].texte).join(' ');
+    b.append(ec, ch, aj); l.append(e('small', 'À ' + mmss(q.debut) + ', dure ' + dit(q.duree) + (q.raisons ? ' : ' + q.raisons : '')), b, p); $('props').append(l); }
+  $('b-autres').hidden = !reserve.length; $('b-autres').textContent = reserve.length > 1 ? "Voir d'autres passages" : 'Voir un autre passage'; etats();
+}
+function etats() { document.querySelectorAll('.prop').forEach((x, k) => { const q = props[k]; if (!q) return; const la = dedans(q), pile = la && sel.size == q.phrases.length; x.classList.toggle('on', la); x.querySelector('.ch').textContent = pile ? 'Choisi' : 'Choisir'; x.querySelector('.ch').disabled = pile && !coupes.size; x.querySelector('.aj').hidden = la || !sel.size; }); }
+$('b-autres').onclick = () => { const n = props.length; props.push(...reserve.splice(0, 3)); lister(); document.querySelectorAll('.prop')[n]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+$('b-voir').onclick = () => document.querySelector('#texte .ph.on')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+$('b-prop').onclick = essai(() => chercher()); $('duree').onchange = essai(() => chercher()); $('angle').onkeydown = e => { if (e.key == 'Enter') essai(chercher)(); }; $('angle').oninput = () => { if (!$('angle').value.trim()) essai(chercher)(); };
 const suites = () => { const o = []; [...sel].sort((a, b) => a - b).forEach((i, k, L) => { if (k && L[k - 1] == i - 1) o[o.length - 1].push(i); else o.push([i]); }); return o; };
 // Chaque extrait : [début, fin, suite de phrases d'où il vient]. Les mots enlevés sont retirés de la suite.
 function extraits() {
@@ -155,30 +191,43 @@ function retouche() {
 }
 function maj() {
   document.querySelectorAll('.ph').forEach(s => s.classList.toggle('on', sel.has(+s.dataset.i)));
-  const L = [...sel].sort((a, b) => a - b).join(); document.querySelectorAll('.prop').forEach((x, k) => x.classList.toggle('on', props[k]?.phrases.join() == L));
+  etats(); $('b-voir').hidden = !S.texte || !sel.size;
   const E = extraits(), t = E.reduce((n, [a, b]) => n + b - a, 0); $('resume').textContent = !E.length ? 'Aucune phrase choisie.' : (S.texte ? sel.size + (sel.size > 1 ? ' phrases, ' : ' phrase, ') : '') + dit(t);
   if (S.texte) retouche(); else { $('h-a').textContent = fin(bornes[0]); $('h-b').textContent = fin(bornes[1]); dessiner(); }
   preparer();
 }
-async function nettoye([a, b]) { // le filtre écoute une seconde de plus de chaque côté
-  const k = a.toFixed(3) + '-' + b.toFixed(3); if (S.nets.has(k)) return S.nets.get(k);
-  const i = Math.round(a * SR), j = Math.min(S.brut.length, Math.round(b * SR)), d = Math.max(0, i - SR), x = S.brut.slice(d, Math.min(S.brut.length, j + SR)), s = S;
-  const y = await son_({ type: 'nettoyer', x }, [x.buffer]), r = y.slice(i - d, i - d + j - i); s.nets.set(k, r); if (s.nets.size > 6) s.nets.delete(s.nets.keys().next().value); return r;
+// Le filtre travaille par tranches fixes de 12 s, gardées en mémoire : changer un mot ne refait pas tout.
+const TR = 12 * SR, JOINT = 960; let filtres = null, module = null;
+async function tranches(besoin, continuer, fait) {
+  const s = S, file = besoin.filter(k => !s.nets.has(k)); for (const k of besoin) if (s.nets.has(k)) { const v = s.nets.get(k); s.nets.delete(k); s.nets.set(k, v); }
+  if (file.length) {
+    module ??= fetch(new URL('df_bg.wasm', import.meta.url)).then(r => { if (!r.ok) throw Error('Le filtre de bruit ne se charge pas.'); return r.arrayBuffer(); }).then(b => WebAssembly.compile(b)); let m; try { m = await module; } catch (e) { module = null; throw e; }
+    filtres ??= Array.from({ length: TEL ? 2 : Math.max(1, Math.min(6, CPU - 1)) }, () => fil('filtre.js?v=6')); const total = file.length; let n = 0; fait(0);
+    await Promise.all(filtres.map(async f => { while (file.length && continuer()) { const k = file.shift(), i = k * TR, d = Math.max(0, i - 2 * SR), x = s.brut.slice(d, Math.min(s.brut.length, i + TR + JOINT)); const { r } = await f.demander({ x, module: f.pret ? undefined : m }, [x.buffer]); f.pret = true; s.nets.set(k, r.slice(i - d)); fait(++n / total); } }));
+  }
+  const max = besoin.length + (TEL ? 6 : 40); for (const k of s.nets.keys()) { if (s.nets.size <= max) break; if (!besoin.includes(k)) s.nets.delete(k); }
 }
-let enCours = null;
+function net(i, j) { // assemble le son filtré entre deux points, avec un fondu de 20 ms à chaque jointure
+  const o = new Float32Array(j - i); for (let k = Math.floor(i / TR); k * TR < j; k++) { const t = S.nets.get(k), b = k * TR, a = Math.max(i, b), z = Math.min(j, b + TR); o.set(t.subarray(a - b, z - b), a - i); const v = b > i && S.nets.get(k - 1); if (v) for (let q = 0; q < JOINT && b + q < z && TR + q < v.length; q++) { const g = q / JOINT; o[b + q - i] = v[TR + q] * (1 - g) + t[q] * g; } } return o;
+}
+let enCours = null, place = 0;
+const etat = (t, p) => { $('etat-son').textContent = t; $('b-son').hidden = p == null; if (p != null) $('i-son').style.width = Math.max(3, p * 100) + '%'; };
 function preparer() {
-  clearTimeout(charge); const n = ++tour; mont = null; $('b-garder').disabled = $('b-wav').disabled = true; const E = extraits();
-  if (!E.length) { $('lecteur').pause(); $('lecteur').removeAttribute('src'); $('lecteur').load(); $('etat-son').textContent = ''; return; }
-  if (E.reduce((t, [a, b]) => t + b - a, 0) > (TEL ? 600 : 1200)) { $('etat-son').textContent = `Ton passage dépasse ${TEL ? 10 : 20} minutes : raccourcis-le.`; return; }
-  $('etat-son').textContent = 'Préparation du son…';
-  charge = setTimeout(async () => { while (enCours) await enCours.catch(() => {}); if (n != tour || !S) return;
-    enCours = (async () => { const nets = []; for (const [a, b, r] of E) { const y = await nettoye(r), o = Math.round(r[0] * SR), i = Math.round(a * SR) - o; if (n != tour || !S) return; nets.push(y.slice(i, Math.min(S.brut.length - o, Math.round(b * SR) - o))); }
-      const r = await son_({ type: 'monter', bruts: E.map(([a, b]) => { const i = Math.round(a * SR); return S.brut.slice(i, Math.min(S.brut.length, Math.round(b * SR))); }), nets, reglages: { bruit: +$('bruit').value, niveau: $('niveau').checked, silence: $('silence').checked } });
-      if (n != tour || !S) return; mont = r; for (const m of ['avant', 'apres']) { if (urls[m]) URL.revokeObjectURL(urls[m]); urls[m] = URL.createObjectURL(new Blob([r[m]], { type: 'audio/wav' })); }
-      $('etat-son').textContent = 'Prêt. Durée : ' + dit(r.duree) + '.'; $('b-garder').disabled = $('b-wav').disabled = false; poser(); })();
-    try { await enCours; } catch (e) { if (n == tour) $('etat-son').textContent = e.message; } finally { enCours = null; } }, S.texte ? 350 : 700);
+  clearTimeout(charge); const n = ++tour, l = $('lecteur'); if (mont) place = l.currentTime; mont = null; $('b-garder').disabled = $('b-wav').disabled = true; const E = extraits();
+  l.pause(); if (l.getAttribute('src')) { l.removeAttribute('src'); l.load(); } $('ecoute').hidden = true; // l'ancien son ne doit pas rester à l'écran
+  if (!E.length) return etat(S.texte ? 'Choisis un passage pour entendre le résultat ici.' : '');
+  if (E.reduce((t, [a, b]) => t + b - a, 0) > (TEL ? 600 : 1800)) return etat(`Ton passage dépasse ${TEL ? 10 : 30} minutes : raccourcis-le.`);
+  etat('Préparation du nouveau son…', 0); const bon = () => n == tour && S;
+  charge = setTimeout(async () => { while (enCours) await enCours.catch(() => {}); if (!bon()) return;
+    enCours = (async () => { const B = E.map(([a, b]) => [Math.round(a * SR), Math.min(S.brut.length, Math.round(b * SR))]), K = new Set(); for (const [i, j] of B) for (let k = Math.floor(i / TR); k * TR < j; k++) K.add(k);
+      if (+$('bruit').value || $('niveau').checked || $('silence').checked) await tranches([...K].sort((a, b) => a - b), bon, p => { if (bon()) etat(`Préparation du nouveau son : ${Math.round(p * 90)} %`, p * .9); }); if (!bon()) return;
+      etat('Préparation du nouveau son : 90 %', .9); const bruts = B.map(([i, j]) => S.brut.slice(i, j)), nets = S.nets.has([...K][0]) ? B.map(([i, j]) => net(i, j)) : bruts;
+      const { r } = await atelier.demander({ type: 'monter', bruts, nets, reglages: { bruit: +$('bruit').value, niveau: $('niveau').checked, silence: $('silence').checked } });
+      if (!bon()) return; mont = r; for (const m of ['avant', 'apres']) { if (urls[m]) URL.revokeObjectURL(urls[m]); urls[m] = URL.createObjectURL(new Blob([r[m]], { type: 'audio/wav' })); }
+      etat('Prêt. Durée : ' + dit(r.duree) + '.'); $('ecoute').hidden = false; $('b-garder').disabled = $('b-wav').disabled = false; poser(); })();
+    try { await enCours; } catch (e) { if (n == tour) etat(e.message); } finally { enCours = null; } }, S.texte ? 350 : 700);
 }
-function poser() { const l = $('lecteur'), t = l.currentTime, j = !l.paused; l.src = urls[mode]; l.onloadedmetadata = () => { if (t < l.duration) l.currentTime = t; if (j) l.play().catch(() => {}); }; }
+function poser() { const l = $('lecteur'), t = l.getAttribute('src') ? l.currentTime : place, j = !l.paused; l.src = urls[mode]; l.onloadedmetadata = () => { if (t < l.duration) l.currentTime = t; if (j) l.play().catch(() => {}); }; }
 for (const m of ['avant', 'apres']) $('b-' + m).onclick = () => { if (mode == m) return; mode = m; $('b-avant').classList.toggle('on', m == 'avant'); $('b-apres').classList.toggle('on', m == 'apres'); if (mont) poser(); };
 const force = () => { const v = +$('bruit').value; $('bruit-mot').textContent = v == 0 ? 'aucun' : v <= 35 ? 'léger' : v <= 60 ? 'moyen' : v <= 85 ? 'fort' : 'total'; };
 $('bruit').oninput = force; force(); $('bruit').onchange = $('niveau').onchange = $('silence').onchange = preparer;
@@ -230,11 +279,11 @@ function suite() { const i = file.indexOf(ouverte); if (i >= 0 && i + 1 < file.l
 $('f-ecouter').onclick = jouer; $('f-suite').onclick = suite;
 $('fiche').onsubmit = e => { e.preventDefault(); if (!ouverte) return; const m = mot(ouverte), avant = m.t, t = $('f-mot').value.trim().replace(/\s+/g, ' '), partout = !$('f-partout').hidden && $('f-tous').checked;
   P.forEach((p, i) => { let n = 0; for (const x of p.mots) if (x == m) { x.t = t; x.ok = 1; n = 1; } else if (partout && x.t && nu(x.t) == nu(avant)) { x.t = x.t.replace(nu(avant), () => nu(t)); x.ok = 1; n = 1; } if (n) ecrire(document.querySelector(`.ph[data-i="${i}"]`), i); });
-  if (t != avant) { retouche(); document.querySelectorAll('.prop p').forEach((x, k) => x.textContent = props[k].phrases.map(i => P[i].texte).join(' ')); } suite(); };
+  if (t != avant) { retouche(); lister(); } suite(); };
 
 // ---------- sorties ----------
 function telecharger(b, nom) { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nom.replace(/[<>:"/\\|?*]/g, ''); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
-$('b-garder').onclick = essai(async () => { const m = mont, n = S.nom; if (!m) return; $('b-garder').disabled = true; try { telecharger(await son_({ type: 'mp3', x: m.pcm }), n + ' - montage.mp3'); msg('Ton MP3 est dans tes téléchargements.'); } finally { $('b-garder').disabled = !mont; } });
+$('b-garder').onclick = essai(async () => { const m = mont, n = S.nom; if (!m) return; $('b-garder').disabled = true; try { telecharger((await atelier.demander({ type: 'mp3', x: m.pcm })).r, n + ' - montage.mp3'); msg('Ton MP3 est dans tes téléchargements.'); } finally { $('b-garder').disabled = !mont; } });
 $('b-wav').onclick = () => { if (mont) { telecharger(new Blob([mont.apres], { type: 'audio/wav' }), S.nom + ' - montage.wav'); msg('Ton WAV est dans tes téléchargements.'); } };
 const entier = () => P.map((p, i) => (p.para || !i ? (i ? '\n\n' : '') + '[' + mmss(p.debut) + '] ' : ' ') + p.texte).join('');
 $('b-copier').onclick = essai(async () => { const t = entier(); try { await navigator.clipboard.writeText(t); } catch { const a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select(); const ok = document.execCommand('copy'); a.remove(); if (!ok) throw Error('La copie a échoué. Utilise « Enregistrer le texte ».'); } msg("Toute l'interview est copiée. Colle-la où tu veux."); });

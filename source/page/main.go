@@ -76,7 +76,11 @@ func main() {
 		son = nil
 		return texte(phrases)
 	})
-	fn("proposer", func(a []js.Value) any { return texte(moteur.Proposer(phrases, a[0].Float(), a[1].String(), 3)) })
+	fn("proposer", func(a []js.Value) any {
+		return texte(moteur.Proposer(phrases, a[0].Float(), a[1].String(), a[2].Int()))
+	})
+	// autour(durée, première phrase, dernière phrase) : le meilleur passage qui les contient.
+	fn("autour", func(a []js.Value) any { return texte(moteur.Autour(phrases, a[0].Float(), a[1].Int(), a[2].Int())) })
 	// monter(bruts, nets, reglages) : tableaux de sons 48 kHz, un par passage gardé.
 	fn("monter", func(a []js.Value) any {
 		var b, n [][]float32
