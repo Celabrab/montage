@@ -21,7 +21,7 @@ const SIGNATURES = { pastille: 'Pastille blanche', logo: 'Logo', aucune: 'Aucune
 
 // ---------- État ----------
 const $ = id => document.getElementById(id), c = $('c'), x = c.getContext('2d');
-const e = { format: 'carre', modele: 'titre', place: 'haut', signature: 'pastille', textes: {}, photo: null, cadrage: 'remplir', vide: 'bleu', zoom: 1, px: .5, py: .5, sombre: .1, tailles: {}, ia: false, credit: '' };
+const e = { format: 'carre', modele: 'titre', place: 'haut', signature: 'pastille', textes: {}, photo: null, cadrage: 'remplir', vide: 'bleu', zoom: 1, px: .5, py: .5, sombre: 0, tailles: {}, ia: false, credit: '' };
 let W, H, U, SH, SB; // SH et SB : marges à laisser libres en haut et en bas. largeur, hauteur, et U = un centième du petit côté
 
 // ---------- Textes ----------
