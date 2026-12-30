@@ -79,3 +79,19 @@ Aquitaine
 Gironde
 Guyenne
 Cadillac
+entre deux mères => Entre-deux-Mers
+entre deux mère => Entre-deux-Mers
+cœur entre deux mères => Cœur Entre-deux-Mers
+cœur entre deux mers => Cœur Entre-deux-Mers
+connu des mers => connu des maires
+connus des mers => connus des maires
+connu des mères => connu des maires
+conférence des mères => conférence des maires
+conférence des mers => conférence des maires
+pôle d'équipe territoriale => pôle d'équilibre territorial
+pôle d'équipe territorial => pôle d'équilibre territorial
+France rénove => France Rénov'
+France rénov => France Rénov'
+intercomnalité => intercommunalité
+intercomnalités => intercommunalités
+entre deux mères de famille => entre deux mères de famille
