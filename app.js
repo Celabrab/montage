@@ -1,17 +1,18 @@
-import { enMots, jetons, norme } from './accord.js?v=26';
-import { voter } from './vote.js?v=26';
-import { decouper, Son } from './tranches.js?v=26';
-import { nommerVoix, annonces } from './qui.js?v=26';
-import { donner, contexte, nomsDonnes, personnes, estPrenom, avecNoms, sujets, choisir } from './contexte.js?v=26';
-import { dico, inconnu, lieux, elus, appris, apprendre, nbAppris, oublier, reprendre, copie, aPartager, DEPOT, commun, expressions, tournures } from './dico.js?v=26';
-import { creerTable } from './table.js?v=26';
+import { enMots, jetons, norme } from './accord.js?v=30';
+import { voter } from './vote.js?v=30';
+import { decouper, Son } from './tranches.js?v=30';
+import { nommerVoix, annonces } from './qui.js?v=30';
+import { donner, contexte, nomsDonnes, personnes, estPrenom, avecNoms, sujets, choisir } from './contexte.js?v=30';
+import { dico, inconnu, lieux, elus, appris, apprendre, nbAppris, oublier, reprendre, copie, aPartager, DEPOT, commun, expressions, tournures } from './dico.js?v=30';
+import { garder, garderFichier, garde, effacer } from './garde.js?v=30';
+import { creerTable } from './table.js?v=30';
 // REM Montage, version navigateur. Tout se passe sur l'appareil : aucun son n'est envoyé.
 const $ = i => document.getElementById(i), SR = 48000;
 const TEL = /iPhone|iPad|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
 const memo = { lire: k => { try { return sessionStorage.getItem(k); } catch { return null; } }, ecrire: (k, v) => { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch {} } };
 
 // L'ancien moteur (670 Mo) ne sert plus : on rend la place.
-try { caches.open('rem-modele-1').then(async c => { for (const r of await c.keys()) if (!/\/(leger|relecture)\//.test(r.url)) c.delete(r); }).catch(() => {}); } catch {}
+try { caches.open('rem-modele-1').then(async c => { for (const r of await c.keys()) if (!/\/(leger|relecture|voix|sens)\//.test(r.url)) c.delete(r); }).catch(() => {}); } catch {}
 
 // Service de fond : page utilisable sans Internet, et transcription plus rapide.
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').then(async () => {
@@ -28,7 +29,7 @@ function fil(url) {
     fermer() { w && w.terminate(); w = null; for (const p of attente.values()) p[1](Error('annulé')); attente.clear(); } };
   return o;
 }
-const son = fil('son.js?v=26'), CPU = navigator.hardwareConcurrency || 1, FORT = !TEL && (navigator.deviceMemory || 8) >= 4;
+const son = fil('son.js?v=30'), CPU = navigator.hardwareConcurrency || 1, FORT = !TEL && (navigator.deviceMemory || 8) >= 4;
 // Transcription : un seul moteur, qui ne connaît que le français. Sur ordinateur, plusieurs exemplaires se partagent le son.
 let oreilles = [], chaud = null; const lacher = () => { oreilles.forEach(o => o.fermer()); oreilles = []; chaud = null; };
 const AVANT = 10; // secondes relues avant chaque part, pour que le moteur soit déjà lancé
@@ -36,7 +37,7 @@ const NB = !FORT ? 1 : Math.max(1, CPU > 4 ? Math.min((navigator.deviceMemory ||
 // Le moteur démarre pendant que la page lit le son : une attente de moins.
 function chauffer(ouverture) {
   lacher(); const fils = NB == 1 && crossOriginIsolated ? Math.max(1, Math.min(4, CPU > 4 ? CPU >> 1 : CPU)) : 1, m = { type: 'ouvrir', fils, reserve: !TEL };
-  oreilles = Array.from({ length: NB }, () => fil('leger.js?v=26')); oreilles[0].suivi = ouverture;
+  oreilles = Array.from({ length: NB }, () => fil('leger.js?v=30')); oreilles[0].suivi = ouverture;
   const un = oreilles[0].demander(m), prets = oreilles.map((o, k) => k ? un.then(() => o.demander(m)) : un); prets.forEach(p => p.catch(() => {})); return chaud = { eq: oreilles, prets };
 }
 // Des parts courtes au début, pour montrer du texte vite, puis des parts plus longues.
@@ -56,19 +57,19 @@ async function transcrire({ eq, prets }, x, parts, duree, lecture, arrive) {
   await Promise.all(eq.map(async (o, k) => { let q;
     try { await prets[k]; while (q = file.shift()) await lire(o, q); } catch (e) { panne = e; if (q) { q.fait = 0; file.unshift(q); } } o.fermer(); }));
   if (M.includes(null)) { // un exemplaire a manqué de mémoire : on finit avec un seul
-    if (panne?.message == 'annulé' || eq.length == 1) throw panne; const o = fil('leger.js?v=26'); oreilles = [o]; await o.demander({ type: 'ouvrir', fils: 1 });
+    if (panne?.message == 'annulé' || eq.length == 1) throw panne; const o = fil('leger.js?v=30'); oreilles = [o]; await o.demander({ type: 'ouvrir', fils: 1 });
     for (const q of parts) if (!M[parts.indexOf(q)]) await lire(o, q);
   }
   lacher();
 }
-const son_ = async (m, t) => (await son.demander(m, t)).r, atelier = fil('son.js?v=26'); // un second fil pour les longs calculs : la recherche ne les attend pas
+const son_ = async (m, t) => (await son.demander(m, t)).r, atelier = fil('son.js?v=30'); // un second fil pour les longs calculs : la recherche ne les attend pas
 
 let S = null, P = [], props = [], sel = new Set(), coupes = new Set(), mont = null, mode = 'apres', tour = 0, charge, travail = 0, urls = {};
 const mmss = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const dit = s => { s = Math.round(s); return s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + String(s % 60).padStart(2, '0'); };
 let mt; const msg = (t, d = 4500) => { $('msg').textContent = t; $('msg').style.display = 'block'; clearTimeout(mt); mt = setTimeout(() => $('msg').style.display = 'none', d); };
 const essai = f => async (...a) => { try { await f(...a); } catch (e) { msg(e.message, 8000); } };
-const vue = v => document.querySelectorAll('.vue').forEach(x => x.classList.toggle('on', x.id == v));
+const vue = v => { document.body.classList.toggle('at', v == 'atelier'); vue_(v); }, vue_ = v => document.querySelectorAll('.vue').forEach(x => x.classList.toggle('on', x.id == v));
 const avance = (t, p, note) => { $('t-titre').textContent = t; $('t-barre').style.width = Math.max(2, p) + '%'; $('t-note').textContent = note ?? (p > 0 ? Math.round(p) + ' %' : ''); };
 const voie = () => document.querySelector('[name=voie]:checked').value;
 
@@ -81,8 +82,8 @@ $('depot').onkeydown = e => { if (e.key == 'Enter' || e.key == ' ') { e.preventD
 $('fichier').onchange = e => { const f = e.target.files[0]; importer(f); e.target.value = ''; };
 addEventListener('dragover', e => { e.preventDefault(); $('depot').classList.add('sur'); }); addEventListener('dragleave', () => $('depot').classList.remove('sur'));
 addEventListener('drop', e => { e.preventDefault(); $('depot').classList.remove('sur'); if ($('v-accueil').classList.contains('on')) importer(e.dataTransfer.files[0]); });
-function accueil() { travail++; lacher(); cesser(); table.oublier(); couper(); $('lecteur').pause(); memo.ecrire('transcription', null); S = null; mont = null; $('ecrit').hidden = true; for (const k in urls) URL.revokeObjectURL(urls[k]); urls = {}; $('nom').textContent = ''; $('autre').style.display = 'none'; vue('v-accueil'); }
-$('autre').onclick = () => { situer(''); accueil(); }; $('b-reprendre').onclick = accueil; $('b-annuler').onclick = accueil;
+function accueil() { sauver(true); travail++; lacher(); cesser(); table.oublier(); couper(); $('lecteur').pause(); memo.ecrire('transcription', null); S = null; mont = null; $('ecrit').hidden = true; for (const k in urls) URL.revokeObjectURL(urls[k]); urls = {}; $('nom').textContent = $('garde').textContent = ''; $('pages').hidden = true; vue('v-accueil'); proposerReprise(); }
+document.querySelectorAll('.autre').forEach(b => b.onclick = () => { accueil(); situer(''); }); $('b-reprendre').onclick = accueil; $('b-annuler').onclick = accueil;
 function echec(e) { if (e.message == 'annulé') return; vue('v-erreur'); $('e-txt').textContent = e.message; }
 
 const wavMono = x => { const b = new ArrayBuffer(44), v = new DataView(b), t = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
@@ -92,19 +93,20 @@ async function convertir(buf, hz) {
   const c = new OfflineAudioContext(1, Math.max(1, Math.floor(buf.duration * hz)), hz), s = c.createBufferSource(), f = c.createBiquadFilter();
   s.buffer = buf; f.type = 'highpass'; f.frequency.value = 70; s.connect(f).connect(c.destination); s.start(); return (await c.startRendering()).getChannelData(0);
 }
-async function importer(f) {
-  if (!f) return; const moi = ++travail, texte = voie() == 'texte', stop = () => { if (moi != travail) throw Error('annulé'); };
+async function importer(f, E) {
+  if (!f) return; const moi = ++travail, texte = E ? E.texte : voie() == 'texte', stop = () => { if (moi != travail) throw Error('annulé'); };
   let s = null, lu = false, dernier = null;
   try {
     vue('v-travail'); avance('Lecture du son', 0, '');
     if (f.size > 4e9) throw Error('Ce fichier est trop gros pour la page. Exporte le son seul, en MP3.');
     const ouverture = d => { if (moi != travail) return; dernier = d; if (!lu) return; if (d.pret) avance('Démarrage de la transcription', 100, 'Cela prend quelques secondes.'); else if (d.suivi != null && !d.lecture) avance(d.neuf ? 'Téléchargement de la transcription, une seule fois' : 'Ouverture de la transcription', d.suivi * 100); };
-    if (texte && !TEL) chauffer(ouverture);
+    if (texte && !TEL && !E) chauffer(ouverture);
     const lecteurSon = new OfflineAudioContext(1, 1, SR), decoder = d => lecteurSon.decodeAudioData(d), T = await decouper(f), max = TEL ? 20 : 180, trop = d => { if (d > max * 60) throw Error(`Ce son dure ${Math.round(d / 60)} minutes. La limite est de ${max} minutes ${TEL ? 'sur un téléphone' : 'sur un ordinateur'}. Coupe-le d'abord en deux.`); };
     if (T) trop(T.duree); let buf = null, long = T && T.duree > (TEL ? 480 : 900); if (!long) try { buf = await decoder(await f.arrayBuffer()); } catch { if (T && T.duree > 60) long = true; else throw Error('Ce fichier ne contient pas de son lisible ici. Essaie avec un MP3, un WAV ou le fichier du téléphone (M4A).'); }
     stop(); if (buf && buf.duration < 1) throw Error("Ce son est vide ou dure moins d'une seconde.");
     if (buf) trop(buf.duration);
-    cesser(); s = { nom: f.name.replace(/\.[^.]+$/, ''), duree: buf ? buf.duration : T.duree, texte, nets: new Map(), phrases: [], fini: !texte, corr: [], vus: new Set() };
+    cesser(); s = { nom: f.name.replace(/\.[^.]+$/, ''), duree: buf ? buf.duration : T.duree, texte, nets: new Map(), phrases: [], fini: !texte, corr: [], vus: new Set(), jets: [], sens: new Map(), ...E?.s };
+    if (!E) garderFichier(f, s.nom, $('ctx').value).then(ok => { if (ok && moi == travail) $('garde').textContent = 'Travail gardé sur cet appareil'; }); else $('garde').textContent = 'Travail gardé sur cet appareil';
     let x16, travailSon = Promise.resolve();
     if (long) { // tranche par tranche, pour ne jamais garder tout le son décodé en mémoire
       s.brut = new Son(Math.floor(s.duree * SR)); x16 = new Float32Array(Math.floor(s.duree * 16000));
@@ -114,14 +116,15 @@ async function importer(f) {
       // Sur ordinateur, le son de travail se prépare pendant que la transcription commence.
       travailSon = convertir(buf, SR).then(x => { s.brut = new Son(x.length).mettre(x, 0); s.duree = x.length / SR; }); travailSon.catch(() => {}); buf = null; if (TEL || !texte) await travailSon; stop(); }
     const morceaux = await son_({ type: 'ecouter', pcm: new Son(x16.length).mettre(x16, 0).i, texte }); stop();
-    const montrer = async () => { await travailSon; stop(); urls.brut = URL.createObjectURL(wavMono(s.brut)); S = s; ouvrir(); };
-    if (texte && FORT) s.x16 = x16;
+    const montrer = async () => { await travailSon; stop(); urls.brut = URL.createObjectURL(wavMono(s.brut)); S = s; ouvrir(E); };
+    if (texte && FORT && !s.relu && !s.arret) s.x16 = x16;
     if (!texte) return await montrer(); await dico;
+    if (E) { for (const [j, fin] of s.jets) await son_({ type: 'phrases', morceaux: [j], fin }); stop(); return await montrer(); }
     memo.ecrire('transcription', '1'); try { navigator.storage?.persist?.(); } catch {}
     let t0 = 0, suite = Promise.resolve(); const reste = p => { const r = (performance.now() - t0) / 1000 / p * (1 - p); return r > 75 ? `encore ${Math.ceil(r / 60)} minutes environ` : 'encore une minute au plus'; };
     lu = true; if (TEL) chauffer(ouverture); else if (dernier) ouverture(dernier);
     await transcrire(chaud, x16, partager(morceaux, s.duree), s.duree, (p, debut) => { if (debut) t0 = performance.now(); if (moi != travail) return; const r = p > .03 ? reste(p) : 'écoute du début'; if (S == s) ecrit(p, r); else avance('Transcription', p * 100, r[0].toUpperCase() + r.slice(1)); },
-      (M, b, fin) => { suite = suite.then(async () => { if (moi != travail) return; const r = await son_({ type: 'phrases', morceaux: [jetons(M, b)], fin }) || [], n = s.phrases.length; if (moi != travail) return; s.phrases.push(...r); if (fin) s.fini = true;
+      (M, b, fin) => { suite = suite.then(async () => { if (moi != travail) return; const j = jetons(M, b), r = await son_({ type: 'phrases', morceaux: [j], fin }) || []; s.jets.push([j, fin]); const n = s.phrases.length; if (moi != travail) return; s.phrases.push(...r); if (fin) s.fini = true;
         if (S == s) return arriver(n); if (fin && !s.phrases.length) { s.texte = false; msg("Je n'ai entendu aucune parole. Choisis ton passage à la main.", 9000); } if (fin || (r.length && !TEL)) await montrer(); }); suite.catch(() => {}); });
     if (moi == travail && S != s) avance('Dernières vérifications', 100, 'Je cherche les « euh ».'); await suite; memo.ecrire('transcription', null);
   } catch (e) { if (moi != travail) return; memo.ecrire('transcription', null); lacher();
@@ -153,8 +156,9 @@ function arriver(n) {
 function finir() {
   eclairer(0);
   $('atelier').classList.add('fini'); barre(S.arret ? `La transcription s'est arrêtée à ${mmss(P.at(-1).fin)}, sans doute faute de mémoire. Le texte déjà écrit est gardé.` : "Toute l'interview est écrite.");
-  $('b-claude').disabled = $('b-copier').disabled = $('b-txt').disabled = $('b-toutgarder').disabled = false; essai(chercher)(!S.tab && !sel.size && histo.length < 2 && !$('angle').value.trim());
-  if (FORT && !S.arret && S.x16) { const s = S; relecture(s).catch(() => { if (S == s) barre("Toute l'interview est écrite."); }).finally(() => { if (S == s) { cesser(); $('atelier').classList.add('relu'); } }); }
+  $('b-claude').disabled = $('b-copier').disabled = $('b-txt').disabled = $('b-toutgarder').disabled = false; sauver();
+  const s = S, repos = () => { if (S != s) return; setTimeout(() => { if (S == s && !s.arret) $('ecrit').hidden = true; }, 9000); preindexer(s); };
+  if (FORT && !S.arret && S.x16) relecture(s).then(() => { if (S == s) { s.relu = true; sauver(); } }).catch(() => { if (S == s) barre("Toute l'interview est écrite."); }).finally(() => { if (S == s) { cesser(); $('atelier').classList.add('relu'); repos(); } }); else repos();
 }
 function barre(t) { $('ecrit').hidden = false; $('ecrit').classList.add('fin'); $('ecrit-t').textContent = t; $('ecrit-b').style.width = '100%'; }
 
@@ -165,7 +169,7 @@ async function relecture(s) {
   const la = () => S == s, x = s.x16; s.x16 = null; if (navigator.connection?.saveData) return;
   const G = []; let g = null; P.forEach((p, i) => { if (!g || p.fin - P[g[0]].debut > 24) G.push(g = []); g.push(i); });
   const doute = L => L.reduce((n, i) => n + P[i].mots.filter(m => !m.h && !m.ok && (m.s < .95 || inconnu(m.t))).length, 0); G.sort((a, b) => doute(b) - doute(a)); // les passages les plus douteux d'abord
-  lecteurs = [fil('relire.js?v=26'), fil('relire.js?v=26')]; const [A, B] = lecteurs, dire = p => { if (la()) { barre(`Toute l'interview est écrite. Je relis les mots douteux sans te gêner : ${Math.round(p * 100)} %.`); $('ecrit-b').style.width = Math.max(1, p * 100) + '%'; } }; dire(0);
+  lecteurs = [fil('relire.js?v=30'), fil('relire.js?v=30')]; const [A, B] = lecteurs, dire = p => { if (la()) { barre(`Toute l'interview est écrite. Je relis les mots douteux sans te gêner : ${Math.round(p * 100)} %.`); $('ecrit-b').style.width = Math.max(1, p * 100) + '%'; } }; dire(0);
   await Promise.all([A.demander({ type: 'ouvrir', moteur: 'linto' }), B.demander({ type: 'ouvrir', moteur: 'nvidia' })]); let n = 0, corriges = 0;
   for (const L of G) { while (enCours && la()) await enCours.catch(() => {}); if (!la()) return;
     const a = Math.max(0, P[L[0]].debut - .3), b = P[L.at(-1)].fin + .4, y = x.slice(Math.round(a * 16000), Math.round(b * 16000)), z = y.slice();
@@ -212,11 +216,40 @@ brut.onended = couper; $('lecteur').onplay = couper;
 const table = creerTable({ audio: brut, changer: () => maj(), caler: t => son_({ type: 'caler', t }), ecouter, couper, msg }); brut.onpause = brut.onplaying = () => table.infos();
 
 // ---------- atelier ----------
-function ouvrir() {
-  vue('atelier'); $('atelier').classList.toggle('fini', S.fini); couper(); brut.src = urls.brut; $('nom').textContent = S.nom; place = 0; $('o-texte').classList.add('on'); $('o-table').classList.remove('on'); $('autre').style.display = ''; $('v-liste').textContent = $('v-etat').textContent = ''; $('n-voix').open = false; $('v-nb').value = 0; $('angle').value = ''; $('props').textContent = ''; $('n-props').hidden = $('b-autres').hidden = true; $('texte').textContent = ''; props = []; reserve = []; P = S.phrases || []; sel = new Set(); coupes = new Set(); mont = null;
-  S.tab = false; $('ecrit').hidden = true; histo = []; suivants = []; table.oublier(); $('onglets').hidden = !S.texte; $('p-texte').hidden = !S.texte; $('p-main').hidden = S.texte; $('gauche').scrollTop = 0; scrollTo(0, 0);
-  if (!S.texte) { S.tab = true; table.ouvrir(S.brut, [[0, S.duree]], []); maj(); return; }
-  dernierPara = null; $('b-claude').disabled = $('b-copier').disabled = $('b-txt').disabled = $('b-toutgarder').disabled = !S.fini; $('ecrit').hidden = false; $('atelier').classList.remove('relu'); nommer(0); eclairer(0); afficher(0); relire(false); S.fini ? finir() : (maj(), essai(chercher)());
+// L'écran : trois étapes pour le son, un onglet pour l'article.
+let etape = 1, page = 'son', texteVu = false;
+function peindre() {
+  if (!S) return; const T = S.texte, tab = S.tab, art = T && page == 'article', mettre = (i, oui) => { $(i).hidden = !oui; };
+  $('pages').hidden = false; $('o-article').hidden = !T; $('o-son').classList.toggle('on', !art); $('o-article').classList.toggle('on', art);
+  $('atelier').classList.toggle('e2', !art && etape == 2); document.querySelectorAll('#pas button').forEach(b => { const n = +b.dataset.e; b.classList.toggle('la', n == etape); b.classList.toggle('fait', n < etape); b.firstChild.textContent = n < etape ? '✓' : n; b.setAttribute('aria-current', n == etape ? 'step' : 'false'); });
+  mettre('pas', !art); mettre('e1', !art && etape == 1 && !tab); mettre('e2', !art && etape == 2); mettre('e3', !art && etape == 3); mettre('sortie', !art && etape > 1); mettre('cartes', !art && etape == 2); mettre('fin', !art && etape == 3); $('b-versarticle').parentElement.hidden = !T;
+  const main = !art && tab && etape < 3, etaitCache = $('p-main').hidden; mettre('p-main', main); if (main && etaitCache) dispatchEvent(new Event('resize')); mettre('o-texte', T); mettre('o-table', T && !tab && !art && etape < 3);
+  mettre('p-texte', T && (art || (!tab && (etape == 2 || (etape == 1 && texteVu))))); mettre('art', art); mettre('n-c1', etape == 1); mettre('n-c2', etape == 2); for (const b of ['b-toutgarder', 'b-vider']) mettre(b, etape == 1);
+  $('b-letexte').textContent = texteVu ? 'cache le texte' : 'choisis dans le texte'; mettre('pied', !art); mettre('pied-art', art); if (art) $('outils').hidden = true; mettre('b-retour', etape > 1); mettre('b-jouer', etape < 3); mettre('b-suite', etape < 3); mettre('resume', etape < 3); $('b-voir').hidden = tab || etape != 1 || !sel.size;
+  if (T && relit != art) relire(art); if (tab) $('euhs').hidden = $('c-red').hidden = true;
+}
+function aller(e, p = 'son') { if (!S) return; if (p == 'son' && e > 1 && !extraits().length) return msg("Choisis d'abord un passage."); couper(); $('lecteur').pause(); etape = e; page = p; peindre(); $('gauche').scrollTop = 0; if (p == 'son' && e == 3 && !mont && !enCours) { voulu = true; preparer(); } sauver(); }
+document.querySelectorAll('#pas button').forEach(b => b.onclick = () => aller(+b.dataset.e)); $('b-suite').onclick = () => aller(etape + 1); $('b-retour').onclick = () => aller(etape - 1);
+$('o-son').onclick = () => aller(etape); $('o-article').onclick = $('b-versarticle').onclick = () => aller(etape, 'article');
+$('b-letexte').onclick = () => { texteVu = !texteVu; peindre(); if (texteVu) $('n-choisir').scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+$('b-outils').onclick = () => { const o = $('outils').hidden; $('outils').hidden = !o; $('b-outils').textContent = o ? 'Masquer les outils' : "Plus d'outils"; $('b-outils').setAttribute('aria-expanded', o); };
+$('b-jouer').onclick = () => { const l = $('lecteur'); if (mont) return l.paused ? l.play().catch(() => {}) : l.pause(); if (!$('b-prep').hidden) { voulu = true; preparer(); } msg('Le son se prépare. Réessaie dans un instant.'); };
+for (const [b, i] of [['b-ctx', 'f-ctx'], ['b-qui', 'n-voix']]) $(b).onclick = () => { const o = $(i).hidden; $(i).hidden = !o; $(b).setAttribute('aria-expanded', o); if (o && i == 'n-voix') compterVoix(); };
+function ouvrir(E) {
+  vue('atelier'); $('atelier').classList.toggle('fini', S.fini); couper(); brut.src = urls.brut; $('nom').textContent = S.nom; place = 0; $('v-liste').textContent = $('v-etat').textContent = ''; $('n-voix').hidden = $('f-ctx').hidden = true; $('v-nb').value = 0; $('angle').value = ''; $('props').textContent = ''; $('n-props').hidden = $('b-autres').hidden = $('s-barre').hidden = true; $('texte').textContent = ''; props = []; reserve = []; P = S.phrases || []; sel = new Set(E?.sel); coupes = new Set(E?.coupes); mont = null;
+  etape = E?.etape || 1; page = E?.page || 'son'; texteVu = E ? !!E.texteVu : !S.fini; if (E?.reg) { $('bruit').value = E.reg.bruit; $('niveau').checked = E.reg.niveau; $('silence').checked = E.reg.silence; force(); } else $('silence').checked = false;
+  S.tab = false; $('ecrit').hidden = true; histo = []; suivants = []; table.oublier(); $('gauche').scrollTop = 0; scrollTo(0, 0);
+  if (!S.texte) { S.tab = true; peindre(); table.ouvrir(S.brut, E?.tabE || [[0, S.duree]], []); maj(); return; }
+  dernierPara = null; $('b-claude').disabled = $('b-copier').disabled = $('b-txt').disabled = $('b-toutgarder').disabled = !S.fini; $('ecrit').hidden = false; $('atelier').classList.remove('relu'); nommer(0); eclairer(0); afficher(0); relire(false); if (E?.tabE) S.tab = true; peindre(); if (E?.tabE) table.ouvrir(S.brut, E.tabE, motsTable()); maj(); if (S.noms) montrerVoix(); if (S.fini) finir();
+}
+// ---------- travail gardé sur l'appareil ----------
+let quand; function sauver(vite) { clearTimeout(quand); if (!S || !(S.fini || S.arret)) return; const f = () => { if (!S) return; const { texte, fini, arret, corr, vus, noms, ecrits, trouve, relu, jets, duree } = S;
+  garder({ texte, s: { fini, arret, corr, vus, noms, ecrits, trouve, relu, jets, phrases: P }, duree, sel: [...sel], coupes: [...coupes], tabE: S.tab ? table.extraits() : null, etape, page, texteVu, ctx: $('ctx2').value, reg: { bruit: +$('bruit').value, niveau: $('niveau').checked, silence: $('silence').checked } }); }; vite ? f() : quand = setTimeout(f, 900); }
+addEventListener('pagehide', () => sauver(true)); document.addEventListener('visibilitychange', () => { if (document.hidden) sauver(true); });
+async function proposerReprise() {
+  const g = await garde(); if (S) return; $('reprise').hidden = !g; if (!g) return; const E = g.etat;
+  $('r-nom').textContent = `Ton dernier montage : ${g.nom}`; $('r-note').textContent = (E ? '' : "La transcription n'était pas finie : elle reprendra au début. ") + 'Un nouveau son prendra sa place.';
+  $('b-reprise').onclick = async () => { const n = await garde(); if (!n) return; situer(n.etat?.ctx ?? n.ctx ?? ''); importer(new File([n.f], n.nomFichier), n.etat); }; $('b-efface').onclick = async () => { if (confirm('Effacer ce montage de cet appareil ? Ton fichier son reste sur ton appareil.')) { await effacer(); $('reprise').hidden = true; } };
 }
 let dernierPara = null;
 function afficher(n) {
@@ -249,35 +282,59 @@ function occurrences(q) {
 }
 // Les trois meilleurs d'abord, puis des passages pris au début, au milieu et à la fin.
 function etaler(L) { const o = L.slice(0, 3), r = L.slice(3), Z = [[], [], []]; for (const q of r) Z[Math.min(2, Math.floor(q.debut / S.duree * 3))].push(q); while (Z.some(z => z.length)) o.push(...Z.map(z => z.shift()).filter(Boolean)); return o; }
-async function chercher(prem) {
-  const q = $('angle').value.trim(), duree = +$('duree').value; let L = [], note = ''; const O = q ? occurrences(q) : [];
+// Cherche par le sens : des bouts de quelques phrases sont comparés à la description.
+let filSens = null, tourSens = 0; const SENS = { lire: () => { try { return localStorage.getItem('sens'); } catch { return null; } }, ecrire: v => { try { localStorage.setItem('sens', v); } catch {} } };
+if (memo.lire('sens')) { memo.ecrire('sens', null); SENS.ecrire('non'); }
+function bouts() { const W = []; for (let i = 0; i < P.length; i++) { let n = 0, j = i; for (; j < P.length; j++) { n += P[j].texte.split(/\s+/).length; if (n >= 35) break; } j = Math.min(j, P.length - 1); W.push({ i, j, c: i + '-' + j }); if (j == P.length - 1 && n < 35 && i) break; } return W; }
+async function indexer(s, dire) {
+  s.dire = dire || s.dire; if (s.index) { await s.index; if (S == s) return indexer(s); return; }
+  const W = bouts().filter(w => !s.sens.has(w.c)); if (!W.length) { s.dire = null; return; }
+  return s.index = (async () => { filSens ||= fil('sens.js?v=30'); filSens.suivi = d => s.dire?.(d.neuf ? `Téléchargement de la recherche, une seule fois : ${Math.round(d.suivi * 100)} %` : 'Ouverture de la recherche', d.suivi); if (TEL) memo.ecrire('sens', '1');
+    try { await filSens.demander({ type: 'ouvrir', fils: crossOriginIsolated ? Math.max(1, Math.min(4, CPU >> 1)) : 1 }); SENS.ecrire('oui'); let n = 0;
+      for (const w of W) { if (S != s) return; const { e } = await filSens.demander({ type: 'lire', texte: 'passage: ' + P.slice(w.i, w.j + 1).map(p => p.texte).join(' ') }); s.sens.set(w.c, e); s.dire?.(`Je lis toute l'interview : ${Math.round(++n / W.length * 100)} %`, n / W.length); }
+    } catch (e) { filSens?.fermer(); filSens = null; throw e; } finally { memo.ecrire('sens', null); s.index = null; } })();
+}
+const preindexer = s => { if (S == s && FORT && SENS.lire() == 'oui' && s.fini && !s.arret) indexer(s).catch(() => {}); };
+async function parSens(q, duree, dire) {
+  const s = S; await indexer(s, dire); if (S != s) return []; const { e } = await filSens.demander({ type: 'lire', texte: 'query: ' + q }), L = [];
+  const N = bouts().filter(w => s.sens.has(w.c)).map(w => ({ ...w, n: s.sens.get(w.c).reduce((t, x, k) => t + x * e[k], 0) })).sort((a, b) => b.n - a.n), pris = [];
+  for (const w of N) { if (L.length >= 9) break; if (pris.some(i => Math.abs(i - w.i) < 3)) continue; pris.push(w.i); const [x] = await son_({ type: 'autour', duree, a: w.i, b: w.j }); if (!x || L.some(y => y.phrases.filter(i => x.phrases.includes(i)).length > .5 * Math.min(x.phrases.length, y.phrases.length))) continue; L.push({ ...x, raisons: '', des: w.i }); }
+  return L;
+}
+async function chercher() {
+  const q = $('angle').value.trim(), duree = +$('duree').value, moi = ++tourSens; let L = [], note = ''; const O = q ? occurrences(q) : [];
   document.querySelectorAll('.w.trouve').forEach(w => w.classList.remove('trouve'));
   for (const [[, i, k], [, j, l]] of O) for (let a = i; a <= j; a++) for (let b = a == i ? k : 0; b <= (a == j ? l : P[a].mots.length - 1); b++) document.querySelector(`.w[data-w="${a}:${b}"]`)?.classList.add('trouve');
-  if (!S.fini && !q) { props = reserve = []; $('n-props').textContent = "Les passages proposés arriveront quand toute l'interview sera écrite."; $('n-props').hidden = false; return lister(); }
+  if (!S.fini && !q) { props = reserve = []; $('n-props').textContent = "L'outil proposera des passages quand toute l'interview sera écrite."; $('n-props').hidden = false; return lister(); }
   if (O.length > 8) L = (await son_({ type: 'proposer', duree, angle: q, nb: 60 })).filter(x => /ton sujet/.test(x.raisons || ''));
   if (L.length) note = `« ${q} » est dit ${O.length} fois. Voici les meilleurs passages.`;
   else if (O.length) { for (const o of O.slice(0, 60)) { const [[, i, k], [, j]] = o, d = L.find(x => x.phrases.includes(i) && x.phrases.includes(j)), h = mmss(P[i].mots[k].a); if (d) { if (!d.heures.includes(h)) d.heures.push(h); } else { const [x] = await son_({ type: 'autour', duree, a: i, b: j }); if (x) L.push({ ...x, ou: o, heures: [h] }); } }
     note = `« ${q} » est dit ${O.length > 1 ? O.length + ' fois' : 'une fois'}. ${L.length > 1 ? 'Chaque passage est' : 'Le passage est'} pris autour.`; for (const x of L) x.raisons = `« ${q} » à ${x.heures.join(', ')}`; }
-  else { L = await son_({ type: 'proposer', duree, angle: q, nb: 60 }); if (q) { const T = L.filter(x => /ton sujet/.test(x.raisons || '')); if (T.length) { L = T; note = `Je ne trouve pas « ${q} » mot pour mot. Ces passages en parlent.`; } else { L = etaler(L); note = `Je ne trouve pas « ${q} » dans le texte. Essaie un seul mot, ou choisis parmi ces passages.`; } } else L = etaler(L); }
-  if (!S.fini) note += " L'interview n'est pas encore écrite en entier.";
-  $('n-props').textContent = note; $('n-props').hidden = !note; props = L.slice(0, 3); reserve = L.slice(3);
-  if (prem === true && props[0] && !sel.size && !S.tab) { sel = new Set(props[0].phrases); S.auto = cliche(); histo = []; } lister(); if (prem !== false) maj();
+  else if (!q) { L = etaler(await son_({ type: 'proposer', duree, angle: '', nb: 60 })); note = "Voici des réponses complètes, qui commencent et finissent bien. L'outil ne juge pas le fond : écoute avant de choisir."; }
+  else {
+    const dire = (t, p) => { if (moi != tourSens) return; $('n-props').hidden = $('s-barre').hidden = false; $('n-props').textContent = t; $('s-barre').firstElementChild.style.width = Math.max(2, p * 100) + '%'; };
+    if (SENS.lire() != 'non') try { $('b-prop').disabled = true; dire('Je cherche…', 0); L = await parSens(q, duree, dire); note = L.length ? 'Voici ce qui ressemble le plus à ta description. Écoute avant de choisir.' : ''; } catch (e) { if (e.message == 'annulé') return; note = "La recherche par description n'a pas pu s'ouvrir. "; } finally { $('b-prop').disabled = false; $('s-barre').hidden = true; }
+    if (moi != tourSens || !S) return;
+    if (!L.length) { const T = (await son_({ type: 'proposer', duree, angle: q, nb: 60 })), M = T.filter(x => /ton sujet/.test(x.raisons || '')); L = M.length ? M : etaler(T); note += M.length ? 'Voici des passages qui contiennent tes mots.' : 'Je ne trouve pas ces mots. Voici des passages au choix.'; }
+  }
+  if (moi != tourSens || !S) return; if (!S.fini) note += " L'interview n'est pas encore écrite en entier.";
+  $('n-props').textContent = note; $('n-props').hidden = !note; props = L.slice(0, 3); reserve = L.slice(3); lister();
 }
 const dedans = q => q.phrases.every(i => sel.has(i));
-function prendre(q, seul) { if (seul) { sel.clear(); coupes.clear(); } q.phrases.forEach(i => { sel.add(i); cles(i).forEach(c => coupes.delete(c)); }); maj(); if (TEL) $('droite').scrollIntoView({ block: 'start', behavior: 'smooth' }); else msg(seul ? 'Passage choisi. Il est en jaune dans le texte.' : 'Passage ajouté. Il est en jaune dans le texte.'); }
+function prendre(q, seul) { if (seul) { sel.clear(); coupes.clear(); } q.phrases.forEach(i => { sel.add(i); cles(i).forEach(c => coupes.delete(c)); }); maj(); msg(seul ? 'Passage choisi. Tu peux en ajouter un autre, ou continuer.' : 'Passage ajouté à la suite, dans l\'ordre de l\'interview.'); }
 function lister() {
   $('props').textContent = ''; const e = (t, x, c) => { const n = document.createElement(t); n.textContent = x; if (c) n.className = c; return n; };
   for (const q of props) { const l = e('div', '', 'prop'), b = e('div', ''), ec = e('button', 'Écouter'), ch = e('button', 'Choisir', 'ch'), aj = e('button', 'Ajouter', 'aj'), p = e('p', '');
     ec.onclick = () => ecouter(q.debut, q.fin, ec); ch.onclick = () => prendre(q, true); aj.onclick = () => prendre(q); aj.title = 'Garder aussi ce passage, en plus du reste';
     if (q.ou) { const [[, i, k], [, j, m]] = q.ou, W = q.phrases.flatMap(x => P[x].mots.map((v, y) => ({ v, x, y })).filter(z => z.v.t && !(z.v.h > 1))), a = W.findIndex(z => z.x == i && z.y == k), f = W.findIndex(z => z.x == j && z.y == m), T = L => L.map(z => espace(z.v.t)).join(' '); p.append((a > 8 ? '… ' : '') + T(W.slice(Math.max(0, a - 8), a)) + ' ', e('b', T(W.slice(a, f + 1))), ' ' + T(W.slice(f + 1))); }
-    else p.textContent = q.phrases.map(i => P[i].texte).join(' ');
-    b.append(ec, ch, aj); l.append(e('small', 'À ' + mmss(q.debut) + ', dure ' + dit(q.duree) + (q.raisons ? ' : ' + q.raisons : '')), b, p); $('props').append(l); }
+    else p.textContent = '« ' + (q.des > q.phrases[0] ? '… ' : '') + q.phrases.filter(i => !(i < q.des)).map(i => P[i].texte).join(' ') + ' »';
+    b.append(ec, ch, aj); l.append(e('small', mmss(q.debut) + ', dure ' + dit(q.duree) + (q.raisons ? ' : ' + q.raisons : '')), b, p); $('props').append(l); }
   $('b-autres').hidden = !reserve.length; $('b-autres').textContent = reserve.length > 1 ? "Voir d'autres passages" : 'Voir un autre passage'; etats();
 }
 function etats() { document.querySelectorAll('.prop').forEach((x, k) => { const q = props[k]; if (!q) return; const la = dedans(q), pile = la && sel.size == q.phrases.length; x.classList.toggle('on', la); x.querySelector('.ch').textContent = pile ? 'Choisi' : 'Choisir'; x.querySelector('.ch').disabled = pile && !coupes.size; x.querySelector('.aj').hidden = la || !sel.size; }); }
 $('b-autres').onclick = () => { const n = props.length; props.push(...reserve.splice(0, 3)); lister(); document.querySelectorAll('.prop')[n]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
-$('b-voir').onclick = () => document.querySelector('#texte .ph.on')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-$('b-prop').onclick = essai(() => chercher()); $('duree').onchange = essai(() => chercher()); $('angle').onkeydown = e => { if (e.key == 'Enter') essai(chercher)(); }; $('angle').oninput = () => { if (!$('angle').value.trim()) essai(chercher)(); };
+$('b-voir').onclick = () => { texteVu = true; peindre(); voirChoix(); }; const voirChoix = () => document.querySelector('#texte .ph.on')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+$('b-prop').onclick = essai(() => $('angle').value.trim() ? chercher() : msg('Écris d\'abord ce que tu cherches.')); $('b-propose').onclick = essai(() => { $('angle').value = ''; return chercher(); }); $('duree').onchange = essai(() => { if (props.length) return chercher(); }); $('angle').onkeydown = e => { if (e.key == 'Enter' && $('angle').value.trim() && !$('b-prop').disabled) essai(chercher)(); };
 const suites = () => { const o = []; [...sel].sort((a, b) => a - b).forEach((i, k, L) => { if (k && L[k - 1] == i - 1) o[o.length - 1].push(i); else o.push([i]); }); return o; };
 // Chaque extrait : [début, fin, suite de phrases d'où il vient]. Les mots enlevés sont retirés de la suite.
 function extraits() {
@@ -289,12 +346,21 @@ function extraits() {
 }
 function retouche() {
   document.querySelectorAll('#texte .ph').forEach(s => { const i = +s.dataset.i; if (sel.has(i) || s.dataset.vu) { s.dataset.vu = sel.has(i) ? 1 : ''; for (const w of s.children) w.classList.toggle('x', coupes.has(w.dataset.w)); } });
-  const E = [...sel].sort((a, b) => a - b).flatMap(i => P[i].mots.map((m, k) => ({ m, i, k, c: i + ':' + k })).filter(x => x.m.h)), l = $('e-liste'); l.textContent = ''; $('euhs').hidden = !E.length;
-  $('e-titre').textContent = E.length > 1 ? E.length + ' hésitations repérées' : 'Une hésitation repérée'; const nc = E.filter(x => coupes.has(x.c)).length; if (nc) $('e-titre').textContent += nc > 1 ? `, ${nc} coupées` : ', une coupée'; const F = E.filter(x => x.m.h < 3 || x.m.b - x.m.a > .35), tous = F.every(x => coupes.has(x.c)); $('b-euhs').hidden = !F.length; $('b-euhs').textContent = tous ? 'Remettre les « euh »' : F.length > 1 ? `Couper les ${F.length} « euh »` : 'Couper le « euh »'; $('b-euhs').onclick = () => { F.forEach(x => tous ? coupes.delete(x.c) : coupes.add(x.c)); maj(); };
+  const E = [...sel].sort((a, b) => a - b).flatMap(i => P[i].mots.map((m, k) => ({ m, i, k, c: i + ':' + k })).filter(x => x.m.h)), l = $('e-liste'); l.textContent = ''; $('euhs').hidden = !E.length || S.tab;
+  $('e-titre').textContent = E.length > 1 ? E.length + ' « euh » trouvés' : 'Un « euh » trouvé'; const nc = E.filter(x => coupes.has(x.c)).length; if (nc) $('e-titre').textContent += nc > 1 ? `, ${nc} coupés` : ', un coupé'; const F = E.filter(x => x.m.h < 3 || x.m.b - x.m.a > .35), tous = F.every(x => coupes.has(x.c)); $('b-euhs').hidden = !F.length; $('b-euhs').textContent = tous ? 'Remettre les « euh »' : F.length > 1 ? `Couper les ${F.length} « euh »` : 'Couper le « euh »'; $('b-euhs').onclick = () => { F.forEach(x => tous ? coupes.delete(x.c) : coupes.add(x.c)); maj(); };
   for (const { m, i, k, c } of E) { const r = document.createElement('div'), t = document.createElement('span'), e = document.createElement('button'), x = document.createElement('button'), o = coupes.has(c); r.className = 'euh' + (o ? ' x' : '');
     const av = [...(P[i - 1]?.mots || []), ...P[i].mots.slice(0, k)].slice(-3).map(q => q.t).join(' '), ap = [...P[i].mots.slice(k + 1), ...(P[i + 1]?.mots || [])].slice(0, 3).map(q => q.t).join(' ');
     t.append(mmss(m.a) + ' : ' + av + ' ', Object.assign(document.createElement('b'), { textContent: 'euh' }), ' ' + ap + (m.h == 3 ? ' (à vérifier)' : '')); e.textContent = o ? 'Écouter la coupe' : 'Écouter'; e.onclick = () => ecouter(Math.max(0, m.a - 1), m.b + 1, e, o && [m.a, m.b]); x.textContent = o ? 'Remettre' : 'Couper'; x.onclick = () => { o ? coupes.delete(c) : coupes.add(c); maj(); }; r.append(t, e, x); l.append(r); }
+  const D = redites(), nd = D.filter(g => g.every(c => coupes.has(c))).length, tout = D.length && nd == D.length; $('c-red').hidden = !D.length || S.tab; $('d-titre').textContent = D.length > 1 ? D.length + ' répétitions' : 'Une répétition'; $('d-ex').textContent = D.length ? `Par exemple « ${D[0].map(c => mot(c).t).join(' ')} », dit deux fois de suite.` : '';
+  $('b-red').textContent = tout ? 'Remettre' : D.length > 1 ? 'Couper les répétitions' : 'Couper la répétition'; $('b-red').onclick = () => { D.flat().forEach(c => tout ? coupes.delete(c) : coupes.add(c)); maj(); };
   $('b-remettre').disabled = !coupes.size; $('b-vider').disabled = !sel.size;
+}
+// Mots dits deux fois de suite (« on a on a récupéré ») : on garde la dernière fois. Idée venue de « Montage auto », de Mathieu.
+const PERMIS = new Set(['tres', 'non', 'oui', 'si', 'nous', 'vous', 'vite', 'tout', 'beaucoup']);
+function redites() {
+  const o = []; for (const i of [...sel].sort((a, b) => a - b)) { const W = P[i].mots.map((m, k) => ({ c: i + ':' + k, h: m.h, t: m.t, n: norme(nu(m.t || '')) })).filter(w => w.t && !(w.h > 1));
+    for (let a = 0; a < W.length;) { let pris = 0; for (const n of [3, 2, 1]) { let z = a; while (z + 2 * n <= W.length && W.slice(z, z + n).every((w, k) => w.n && w.n == W[z + n + k].n && !w.h && !/[.?!…]$/.test(w.t) && !/^\d+$/.test(w.n))) z += n; if (z > a && !(n == 1 && z == a + 1 && PERMIS.has(W[a].n))) { pris = z - a; break; } }
+      if (pris) { o.push(W.slice(a, a + pris).map(w => w.c)); a += pris; } else a++; } } return o;
 }
 // Annuler et rétablir, dans le texte.
 let histo = [], suivants = [];
@@ -309,18 +375,18 @@ function garderSelon(E, n) { P.forEach((p, i) => { if (i < n) return; const C = 
 // Passer du texte au dessin du son, et retour.
 function basculer(tab) {
   if (!S?.texte || S.tab == tab) return; if (tab) noter(); couper(); if (relit) relire(false);
-  if (tab) { const E = cliche() == S.auto ? [] : extraits().map(([a, b]) => [a, b]); S.tab = true; $('p-texte').hidden = true; $('p-main').hidden = false; table.ouvrir(S.brut, E.length ? E : [[0, S.duree]], motsTable()); }
-  else { const E = table.extraits(), bouge = table.change, desordre = !table.ordre; table.fermer(); S.tab = false; $('p-main').hidden = true; $('p-texte').hidden = false;
+  if (tab) { const E = cliche() == S.auto ? [] : extraits().map(([a, b]) => [a, b]); S.tab = true; peindre(); table.ouvrir(S.brut, E.length ? E : [[0, S.duree]], motsTable()); }
+  else { const E = table.extraits(), bouge = table.change, desordre = !table.ordre; table.fermer(); S.tab = false; texteVu = true;
     if (bouge) { sel.clear(); coupes.clear(); garderSelon(E, 0); S.garde = S.fini ? null : E; msg(desordre ? "Dans le texte, les morceaux se suivent dans l'ordre de l'interview, coupés au mot près." : 'Dans le texte, les coupes se calent sur les mots.', 7000); } }
-  $('o-texte').classList.toggle('on', !tab); $('o-table').classList.toggle('on', tab); $('gauche').scrollTop = 0; maj();
+  peindre(); $('gauche').scrollTop = 0; maj();
 }
 $('o-texte').onclick = () => basculer(false); $('o-table').onclick = () => basculer(true);
 function maj() {
   document.querySelectorAll('.ph').forEach(s => s.classList.toggle('on', sel.has(+s.dataset.i)));
-  etats(); $('b-voir').hidden = S.tab || !sel.size;
-  const E = extraits(), t = E.reduce((n, [a, b]) => n + b - a, 0); $('resume').textContent = !E.length ? 'Rien n\'est gardé pour l\'instant.' : (S.tab ? table.nombre + (table.nombre > 1 ? ' morceaux, ' : ' morceau, ') : sel.size + (sel.size > 1 ? ' phrases, ' : ' phrase, ')) + dit(t);
-  if (!S.tab) { retouche(); noter(); }
-  preparer();
+  etats(); $('b-voir').hidden = S.tab || etape != 1 || !sel.size;
+  const E = extraits(), t = E.reduce((n, [a, b]) => n + b - a, 0); $('resume').textContent = !E.length ? 'Rien n\'est choisi pour l\'instant.' : (n => n + (S.tab ? n > 1 ? ' morceaux, ' : ' morceau, ' : n > 1 ? ' passages choisis, ' : ' passage choisi, '))(S.tab ? table.nombre : suites().length) + dit(t); $('b-suite').disabled = !E.length;
+  if (!S.tab) { retouche(); noter(); } else $('euhs').hidden = $('c-red').hidden = true;
+  preparer(); sauver();
 }
 // Le filtre travaille par tranches fixes de 12 s, gardées en mémoire : changer un mot ne refait pas tout.
 const TR = 12 * SR, JOINT = 960; let filtres = null, module = null;
@@ -328,7 +394,7 @@ async function tranches(besoin, continuer, fait) {
   const s = S, file = besoin.filter(k => !s.nets.has(k)); for (const k of besoin) if (s.nets.has(k)) { const v = s.nets.get(k); s.nets.delete(k); s.nets.set(k, v); }
   if (file.length) {
     module ??= fetch(new URL('df_bg.wasm', import.meta.url)).then(r => { if (!r.ok) throw Error('Le filtre de bruit ne se charge pas.'); return r.arrayBuffer(); }).then(b => WebAssembly.compile(b)); let m; try { m = await module; } catch (e) { module = null; throw e; }
-    filtres ??= Array.from({ length: TEL ? 2 : Math.max(1, Math.min(6, CPU - 1)) }, () => fil('filtre.js?v=26')); const total = file.length; let n = 0; fait(0);
+    filtres ??= Array.from({ length: TEL ? 2 : Math.max(1, Math.min(6, CPU - 1)) }, () => fil('filtre.js?v=30')); const total = file.length; let n = 0; fait(0);
     await Promise.all(filtres.map(async f => { while (file.length && continuer()) { const k = file.shift(), i = k * TR, d = Math.max(0, i - 2 * SR), x = s.brut.slice(d, Math.min(s.brut.length, i + TR + JOINT)); const { r } = await f.demander({ x, module: f.pret ? undefined : m }, [x.buffer]); f.pret = true; s.nets.set(k, r.slice(i - d)); fait(++n / total); } }));
   }
   const max = besoin.length + (TEL ? 6 : 40); for (const k of s.nets.keys()) { if (s.nets.size <= max) break; if (!besoin.includes(k)) s.nets.delete(k); }
@@ -340,7 +406,7 @@ let enCours = null, place = 0;
 const etat = (t, p) => { $('etat-son').textContent = t; $('b-son').hidden = p == null; if (p != null) $('i-son').style.width = Math.max(3, p * 100) + '%'; };
 let voulu = false; $('b-prep').onclick = () => { voulu = true; preparer(); };
 function preparer() {
-  clearTimeout(charge); const n = ++tour, l = $('lecteur'); if (mont) place = l.currentTime; mont = null; $('b-garder').disabled = $('b-wav').disabled = true; const E = extraits();
+  clearTimeout(charge); const n = ++tour, l = $('lecteur'); if (mont) place = l.currentTime; mont = null; $('b-garder').disabled = $('b-wav').disabled = true; $('e3-titre').textContent = 'Ton son se prépare'; silences(); const E = extraits();
   l.pause(); if (l.getAttribute('src')) { l.removeAttribute('src'); l.load(); } $('ecoute').hidden = $('b-prep').hidden = true; // l'ancien son ne doit pas rester à l'écran
   if (!E.length) return etat(S.texte ? 'Choisis un passage pour entendre le résultat ici.' : '');
   if (E.reduce((t, [a, b]) => t + b - a, 0) > (TEL ? 600 : 1800)) return etat(`Ton passage dépasse ${TEL ? 10 : 30} minutes : raccourcis-le.`);
@@ -353,13 +419,18 @@ function preparer() {
       etat('Préparation du nouveau son : 90 %', .9); const bruts = B.map(([i, j]) => S.brut.slice(i, j)), nets = S.nets.has([...K][0]) ? B.map(([i, j]) => net(i, j)) : bruts;
       const { r } = await atelier.demander({ type: 'monter', bruts, nets, reglages: { bruit: +$('bruit').value, niveau: $('niveau').checked, silence: $('silence').checked } });
       if (!bon()) return; mont = r; for (const m of ['avant', 'apres']) { if (urls[m]) URL.revokeObjectURL(urls[m]); urls[m] = URL.createObjectURL(new Blob([r[m]], { type: 'audio/wav' })); }
-      etat('Prêt. Durée : ' + dit(r.duree) + '.'); $('ecoute').hidden = false; $('b-garder').disabled = $('b-wav').disabled = false; poser(); })();
+      etat('Prêt. Durée : ' + dit(r.duree) + '.'); $('e3-titre').textContent = `Ton son est prêt : ${dit(r.duree)}`; if (!$('silence').checked) S.nbSil = longs(r.pcm); silences(); $('ecoute').hidden = false; $('b-garder').disabled = $('b-wav').disabled = false; poser(); })();
     try { await enCours; } catch (e) { if (n == tour) etat(e.message); } finally { enCours = null; } }, S.texte ? 350 : 700);
 }
+// Longs silences : plus d'une seconde sans parole, entre deux prises de parole.
+function longs(x) { const F = 960, E = []; for (let i = 0; i + F <= x.length; i += F) { let q = 0; for (let k = i; k < i + F; k += 3) q += x[k] * x[k]; E.push(10 * Math.log10(q / 320 + 1e-9)); } const t = [...E].sort((a, b) => a - b), haut = t[t.length * .85 | 0], seuil = Math.max((t[t.length * .1 | 0] + haut) / 2, haut - 28); let n = 0, vide = -1e9; for (const e of E) { if (e > seuil) { if (vide > 50) n++; vide = 0; } else vide++; } return n; }
+function silences() { const c = $('silence').checked, n = S?.nbSil || 0; $('c-sil').hidden = !c && !n; $('s-titre').textContent = c ? 'Silences raccourcis' : n > 1 ? n + ' longs silences' : 'Un long silence'; $('b-sil').textContent = c ? 'Remettre les silences' : n > 1 ? 'Raccourcir les silences' : 'Raccourcir le silence'; }
+$('b-sil').onclick = () => { $('silence').checked = !$('silence').checked; preparer(); sauver(); };
+$('lecteur').addEventListener('play', () => $('b-jouer').textContent = 'Pause'); for (const e of ['pause', 'emptied', 'ended']) $('lecteur').addEventListener(e, () => $('b-jouer').textContent = 'Écouter');
 function poser() { const l = $('lecteur'), t = l.getAttribute('src') ? l.currentTime : place, j = !l.paused; l.src = urls[mode]; l.onloadedmetadata = () => { if (t < l.duration) l.currentTime = t; if (j) l.play().catch(() => {}); }; }
 for (const m of ['avant', 'apres']) $('b-' + m).onclick = () => { if (mode == m) return; mode = m; $('b-avant').classList.toggle('on', m == 'avant'); $('b-apres').classList.toggle('on', m == 'apres'); if (mont) poser(); };
 const force = () => { const v = +$('bruit').value; $('bruit-mot').textContent = v == 0 ? 'aucun' : v <= 35 ? 'léger' : v <= 60 ? 'moyen' : v <= 85 ? 'fort' : 'total'; };
-$('bruit').oninput = force; force(); $('bruit').onchange = $('niveau').onchange = $('silence').onchange = preparer;
+$('bruit').oninput = force; force(); $('bruit').onchange = $('niveau').onchange = () => { preparer(); sauver(); };
 
 // ---------- correction du texte (le son ne change pas) ----------
 // Un petit mot douteux (« à », « est-ce ») ne vaut pas une relecture : on marque les mots pleins, et ceux qui n'existent pas.
@@ -377,12 +448,12 @@ const reecrire = () => document.querySelectorAll('.ph').forEach(e => ecrire(e, +
 let filsVoix = null; const NV = FORT ? Math.max(1, Math.min(4, CPU - 1)) : 1;
 $('b-voix').onclick = async () => {
   if (!S?.fini) return $('v-etat').textContent = "Attends que toute l'interview soit écrite."; const s = S, dit = t => { if (S == s) $('v-etat').textContent = t; }; $('b-voix').disabled = true;
-  try { dit('Préparation…'); filsVoix ||= Array.from({ length: NV }, () => fil('voix.js?v=26', d => dit(`Téléchargement, une seule fois : ${Math.round(d.suivi * 100)} %`))); const F = filsVoix; await F[0].demander({ type: 'ouvrir' }); await Promise.all(F.slice(1).map(f => f.demander({ type: 'ouvrir' }))); if (S != s) return;
+  try { dit('Préparation…'); filsVoix ||= Array.from({ length: NV }, () => fil('voix.js?v=30', d => dit(`Téléchargement, une seule fois : ${Math.round(d.suivi * 100)} %`))); const F = filsVoix; await F[0].demander({ type: 'ouvrir' }); await Promise.all(F.slice(1).map(f => f.demander({ type: 'ouvrir' }))); if (S != s) return;
     const x = s.brut.i, E = new Float32Array(Math.floor(x.length / 960)); for (let i = 0; i < E.length; i++) { let q = 0; for (let k = i * 960, z = k + 960; k < z; k += 3) { const v = (x[k] + x[k + 1] + x[k + 2]) / 98304; q += v * v; } E[i] = 10 * Math.log10(q / 320 + 1e-9); }
     const B = (await F[0].demander({ type: 'bouts', E })).S; let n = 0, fait = 0;
     await Promise.all(F.map(async f => { while (n < B.length && S == s) { const b = B[n++], i = Math.floor(b.a * SR), y = new Float32Array(Math.floor((b.b - b.a) * 16000)); for (let k = 0; k < y.length; k++) y[k] = (x[i + 3 * k] + x[i + 3 * k + 1] + x[i + 3 * k + 2]) / 98304 || 0; b.e = (await f.demander({ type: 'empreinte', pcm: y }, [y.buffer])).e; fait++; dit(`Comparaison des voix : ${Math.round(fait / B.length * 100)} %`); } })); if (S != s) return;
     const { tours } = await F[0].demander({ type: 'reunir', S: B, nb: +$('v-nb').value }); if (S != s) return;
-    attribuer(tours); s.noms = []; s.ecrits = new Set(); s.trouve = null; baptiser(); reecrire(); retouche(); montrerVoix(); const nb = new Set(tours.map(t => t.v)).size; const cites = annonces(P.map(p => p.texte).join(' '), avecNoms(), personnes(), estPrenom).length;
+    attribuer(tours); s.noms = []; s.ecrits = new Set(); s.trouve = null; baptiser(); reecrire(); retouche(); montrerVoix(); sauver(); const nb = new Set(tours.map(t => t.v)).size; const cites = annonces(P.map(p => p.texte).join(' '), avecNoms(), personnes(), estPrenom).length;
     dit(nb < 2 ? "Je n'entends qu'une seule voix. Si c'est faux, choisis toi-même le nombre de personnes." : `${nb} voix trouvées.${cites > nb && !+$('v-nb').value ? ` Le contexte et le texte citent ${cites} personnes : si toutes parlent, choisis ${cites} et relance.` : ''} Écoute chaque voix pour vérifier son nom. Si une personne apparaît deux fois, écris le même nom aux deux endroits.`);
   } catch (e) { filsVoix = null; dit(e.message || "Je n'ai pas pu comparer les voix."); } finally { $('b-voix').disabled = false; }
 };
@@ -402,25 +473,24 @@ function baptiser() {
   S.trouve = nommerVoix(T, avecNoms(), personnes(), estPrenom, inconnu); const pris = new Set([...S.ecrits].map(v => S.noms[v])); let n = 0;
   for (const v of new Set(T.map(t => t.v))) { if (S.ecrits.has(v)) continue; const o = S.trouve.get(v), nom = o && !pris.has(o.nom) ? o.nom : ''; if (nom != (S.noms[v] || '')) n++; S.noms[v] = nom; } return n;
 }
-const compterVoix = () => { const L = annonces(P.map(p => p.texte).join(' '), avecNoms(), personnes(), estPrenom), n = L.length; $('v-qui').textContent = n ? `Personnes repérées dans le contexte et le texte : ${L.join(', ')}.` : ''; }; $('n-voix').ontoggle = compterVoix;
+const compterVoix = () => { const L = annonces(P.map(p => p.texte).join(' '), avecNoms(), personnes(), estPrenom), n = L.length; $('v-qui').textContent = n ? `Personnes repérées dans le contexte et le texte : ${L.join(', ')}.` : ''; };
 // Clic sur un nom dans le texte : choisir qui parle vraiment, jusqu'au prochain changement de voix.
 $('texte').addEventListener('click', e => { const q = e.target.closest?.('.qui'); if (!q || q.tagName != 'BUTTON') return; e.stopImmediatePropagation(); const [i, k] = q.dataset.q.split(':').map(Number), v = P[i].mots[k].v, L = document.createElement('select'), V = [...new Set(P.flatMap(p => p.mots.map(m => m.v)))].filter(x => x != null).sort((a, b) => a - b), neuf = Math.max(...V) + 1;
   L.className = 'qui'; for (const x of [...V, neuf]) { const o = document.createElement('option'); o.value = x; o.textContent = x == neuf ? 'Une autre personne' : nomVoix(x); o.selected = x == v; L.append(o); } q.replaceWith(L); L.focus(); try { L.showPicker(); } catch {}
-  let fini = false; const poser = () => { if (fini) return; fini = true; const n = +L.value; boucle: for (let a = i; a < P.length; a++) for (let b = a == i ? k : 0; b < P[a].mots.length; b++) { const m = P[a].mots[b]; if (m.v == null) continue; if (m.v != v) break boucle; m.v = n; m.vd = false; } S.trouve?.delete(n); reecrire(); retouche(); montrerVoix(); }; L.onchange = poser; L.onblur = poser; }, true);
+  let fini = false; const poser = () => { if (fini) return; fini = true; const n = +L.value; boucle: for (let a = i; a < P.length; a++) for (let b = a == i ? k : 0; b < P[a].mots.length; b++) { const m = P[a].mots[b]; if (m.v == null) continue; if (m.v != v) break boucle; m.v = n; m.vd = false; } S.trouve?.delete(n); reecrire(); retouche(); montrerVoix(); sauver(); }; L.onchange = poser; L.onblur = poser; }, true);
 function montrerVoix() {
   const noms = nomsDonnes(); $('v-noms').textContent = ''; noms.forEach(n => { const o = document.createElement('option'); o.value = n; $('v-noms').append(o); });
   const V = new Map(); P.forEach(p => p.mots.forEach(m => { if (!m.t || m.v == null) return; const o = V.get(m.v) || V.set(m.v, { d: 0, L: [] }).get(m.v), l = o.L.at(-1); o.d += m.b - m.a; if (l && m.a - l[1] < .6 && l[1] - l[0] < 8) l[1] = m.b; else o.L.push([m.a, m.b]); }));
-  $('v-liste').textContent = ''; [...V].sort((a, b) => a[0] - b[0]).forEach(([v, o]) => { const l = document.createElement('div'), t = document.createElement('span'), b = document.createElement('button'), c = document.createElement('input'), e = o.L.reduce((a, x) => x[1] - x[0] > a[1] - a[0] ? x : a); l.className = 'v'; t.className = 'note'; t.textContent = `Voix ${v + 1}, ${mmss(o.d)} de parole`; b.type = 'button'; b.textContent = 'Écouter'; b.onclick = () => ecouter(e[0], e[1], b); c.type = 'text'; c.placeholder = 'Son nom'; c.setAttribute('list', 'v-noms'); c.setAttribute('aria-label', `Nom de la voix ${v + 1}`); c.value = S.noms[v] || ''; c.onchange = () => { S.noms[v] = c.value.trim(); S.ecrits.add(v); reecrire(); retouche(); }; l.append(t, b, c); const tr = S.trouve?.get(v); if (tr && !S.ecrits.has(v) && S.noms[v]) { const q = document.createElement('span'); q.className = 'note'; q.textContent = tr.dit == 'contexte' ? "D'après ton contexte" : `Entendu à ${mmss(tr.a)} : « ${tr.dit} »`; l.append(q); } $('v-liste').append(l); });
+  $('v-liste').textContent = ''; [...V].sort((a, b) => a[0] - b[0]).forEach(([v, o]) => { const l = document.createElement('div'), t = document.createElement('span'), b = document.createElement('button'), c = document.createElement('input'), e = o.L.reduce((a, x) => x[1] - x[0] > a[1] - a[0] ? x : a); l.className = 'v'; t.className = 'note'; t.textContent = `Voix ${v + 1}, ${mmss(o.d)} de parole`; b.type = 'button'; b.textContent = 'Écouter'; b.onclick = () => ecouter(e[0], e[1], b); c.type = 'text'; c.placeholder = 'Son nom'; c.setAttribute('list', 'v-noms'); c.setAttribute('aria-label', `Nom de la voix ${v + 1}`); c.value = S.noms[v] || ''; c.onchange = () => { S.noms[v] = c.value.trim(); S.ecrits.add(v); reecrire(); retouche(); sauver(); }; l.append(t, b, c); const tr = S.trouve?.get(v); if (tr && !S.ecrits.has(v) && S.noms[v]) { const q = document.createElement('span'); q.className = 'note'; q.textContent = tr.dit == 'contexte' ? "D'après ton contexte" : `Entendu à ${mmss(tr.a)} : « ${tr.dit} »`; l.append(q); } $('v-liste').append(l); });
 }
 function ecrire(s, i) { s.textContent = ''; let v = voixAvant(i); P[i].mots.forEach((m, k) => { if (!m.t) return; if (m.v != null && m.v != v && (v == null || nomVoix(m.v) != nomVoix(v))) { v = m.v; const q = document.createElement('button'); q.type = 'button'; q.className = 'qui'; q.dataset.q = i + ':' + k; q.textContent = nomVoix(v) + (m.vd ? ' ?' : ''); q.title = m.vd ? "L'outil hésite sur cette voix. Clique pour choisir la bonne personne." : 'Clique pour changer la personne'; s.append(q); } const w = document.createElement('span'), n = nature(i, k); w.className = 'w' + (n ? ' ' + n : '') + (m.h ? ' e' : '') + (m.h > 1 ? ' e2' : '') + (coupes.has(i + ':' + k) ? ' x' : ''); w.dataset.w = i + ':' + k; w.textContent = m.h > 1 ? 'euh' : espace(m.t); if (m.av) w.title = `Corrigé par l'outil. Avant : ${m.av}`; if (s.lastChild && s.lastChild.className != 'qui') s.append(' '); s.append(w); }); P[i].texte = P[i].mots.filter(m => m.h != 2 && m.h != 3 && m.t).map(m => m.t.replace(/([^\s])([?!])/g, '$1 $2')).join(' '); }
 const liste = n => { const vus = new Set(), o = []; P.forEach((p, i) => p.mots.forEach((m, k) => { if (nature(i, k) != n) return; const c = nu(m.t).toLowerCase(); if (n == 'nom' && vus.has(c)) return; vus.add(c); o.push(i + ':' + k); })); return o; };
 function relire(oui) {
-  relit = oui; $('texte').classList.toggle('relit', oui); $('b-choisir').classList.toggle('on', !oui); $('b-corriger').classList.toggle('on', oui); $('n-choisir').hidden = $('euhs').hidden = oui; if (!oui && S?.texte) retouche(); getSelection().removeAllRanges(); $('texte').classList.toggle('monte', !oui); $('n-corriger').hidden = !oui; if (!oui) fermerFiche(); compter();
+  relit = oui; $('texte').classList.toggle('relit', oui); $('n-choisir').hidden = oui; if (!oui && S?.texte) retouche(); getSelection().removeAllRanges(); $('texte').classList.toggle('monte', !oui); $('n-corriger').hidden = !oui; if (!oui) fermerFiche(); compter();
 }
 function compter() {
-  const d = liste('doute').length, n = liste('nom').length; $('b-doutes').textContent = d ? `Relire ${d > 1 ? 'les ' + d + ' mots à vérifier' : 'le mot à vérifier'}` : 'Aucun mot à vérifier'; $('b-doutes').disabled = !d; $('b-noms').textContent = n ? `Relire les noms et les nombres (${n})` : 'Aucun nom à relire'; $('b-noms').disabled = !n;
+  const d = liste('doute').length, n = liste('nom').length; $('b-doutes').textContent = d ? `Vérifier ${d > 1 ? d + ' mots douteux' : 'un mot douteux'}` : 'Aucun mot douteux'; $('b-doutes').disabled = !d; $('b-noms').textContent = n ? `Relire ${n > 1 ? 'les ' + n + ' noms et nombres' : 'le nom ou le nombre'}` : 'Aucun nom à relire'; $('b-noms').disabled = !n;
 }
-$('b-choisir').onclick = () => relire(false); $('b-corriger').onclick = () => relire(true);
 $('b-doutes').onclick = () => { file = liste('doute'); fiche(file[0]); }; $('b-noms').onclick = () => { file = liste('nom'); fiche(file[0]); };
 function fermerFiche() { ouverte = null; file = []; $('fiche').hidden = true; document.querySelector('.w.la')?.classList.remove('la'); }
 const autour = c => { const [i, k] = c.split(':').map(Number), av = [...(P[i - 1]?.mots || []), ...P[i].mots.slice(0, k)].filter(m => !(m.h > 1)).slice(-6), ap = [...P[i].mots.slice(k + 1), ...(P[i + 1]?.mots || [])].filter(m => !(m.h > 1)).slice(0, 6); return [av, ap]; };
@@ -439,7 +509,7 @@ $('fiche').onsubmit = e => { e.preventDefault(); if (!ouverte) return; const m =
   P.forEach((p, i) => { let n = 0; for (const x of p.mots) if (x == m) { x.t = t; x.ok = 1; n = 1; } else if (partout && x.t && nu(x.t) == nu(avant)) { x.t = x.t.replace(nu(avant), () => nu(t)); x.ok = 1; n = 1; } if (n) ecrire(document.querySelector(`.ph[data-i="${i}"]`), i); });
   if (t && t != avant) { const e = m.av || avant, k = nu(e).toLowerCase(); apprendre(e, t, !S.vus.has(k)); S.vus.add(k); retenu(); }
   if (partout && t != avant) S.corr.push([avant, t]);
-  if (t != avant) { retouche(); lister(); } suite(); };
+  if (t != avant) { retouche(); lister(); } sauver(); suite(); };
 
 // L'outil retient les corrections d'un son à l'autre, sur cet appareil seulement.
 function retenu() { const n = nbAppris(); $('t-appris').textContent = n ? `Corrections retenues sur cet appareil : ${n}` : 'Corrections retenues'; $('b-partager').disabled = $('b-copie').disabled = $('b-oublier').disabled = !n; }
@@ -473,8 +543,10 @@ Transcription :
 // Contexte : la même case à l'accueil et au-dessus du texte.
 const situer = t => { donner(t); $('ctx').value = $('ctx2').value = t; };
 $('ctx').oninput = () => { donner($('ctx').value); $('ctx2').value = $('ctx').value; };
-$('f-ctx').onsubmit = e => { e.preventDefault(); situer($('ctx2').value); compterVoix(); const n = S?.fini ? eclairer(0) : 0; if (n) lister(); const nv = S?.noms ? baptiser() : 0; if (S?.noms) { reecrire(); retouche(); montrerVoix(); } msg(!S?.fini ? "Noté. Je m'en sers pour la suite." : n ? `${n} ${n > 1 ? 'mots corrigés' : 'mot corrigé'} grâce au contexte.` : nv ? 'Noté. Les noms des voix sont à jour.' : 'Noté. Rien à corriger de plus dans ce texte.', 6000); };
-$('b-claude').onclick = essai(() => copier((contexte() ? CONSIGNE.replace('\n\nTranscription :', () => '\n\nContexte donné par la personne qui a enregistré : ' + contexte() + '\n\nTranscription :') : CONSIGNE) + rediger(m => m.h != 2 && m.h != 3, m => m.t + (douteux(m) ? ' [?]' : '')), 'Copié avec la consigne de correction. Colle le tout dans Claude.'));
+$('f-ctx').onsubmit = e => { e.preventDefault(); situer($('ctx2').value); sauver(); compterVoix(); const n = S?.fini ? eclairer(0) : 0; if (n) lister(); const nv = S?.noms ? baptiser() : 0; if (S?.noms) { reecrire(); retouche(); montrerVoix(); } msg(!S?.fini ? "Noté. Je m'en sers pour la suite." : n ? `${n} ${n > 1 ? 'mots corrigés' : 'mot corrigé'} grâce au contexte.` : nv ? 'Noté. Les noms des voix sont à jour.' : 'Noté. Rien à corriger de plus dans ce texte.', 6000); };
+$('b-claude').onclick = essai(() => copier((contexte() ? CONSIGNE.replace('\n\nTranscription :', () => '\n\nContexte donné par la personne qui a enregistré : ' + contexte() + '\n\nTranscription :') : CONSIGNE) + rediger(m => m.h != 2 && m.h != 3, m => m.t + (douteux(m) ? ' [?]' : '')), 'Copié avec la consigne de correction. Colle le tout dans ton IA, par exemple Claude.'));
 $('b-txt').onclick = () => telecharger(new Blob(['\ufeff' + entier()], { type: 'text/plain' }), S.nom + ' - transcription.txt');
 // Écran tactile : on parle du doigt, pas de la souris.
 if (matchMedia('(pointer:coarse)').matches) { const t = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (t.nextNode()) if (/clique/i.test(t.currentNode.data)) t.currentNode.data = t.currentNode.data.replace(/Clique sur/g, 'Touche').replace(/clique sur/g, 'touche').replace(/Clique/g, 'Touche').replace(/clique/g, 'touche'); }
+
+proposerReprise();

@@ -14,3 +14,4 @@ REM Montage utilise ces composants libres :
 - LAME, licence LGPL, paquet wasm-media-encoders (MIT). https://lame.sourceforge.io
 - Go, licence BSD. https://go.dev
 - CAM++, reconnaissance des voix, projet 3D-Speaker (Alibaba), licence Apache 2.0, fichier publié par sherpa-onnx. https://github.com/modelscope/3D-Speaker
+- multilingual-e5-small, recherche d'un passage par le sens, licence MIT, converti pour ONNX (« int8 ») par le projet Transformers.js, fichier découpé en deux. https://huggingface.co/intfloat/multilingual-e5-small
