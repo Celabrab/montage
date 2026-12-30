@@ -1,8 +1,8 @@
 // Lancement, relances, conclusion : la personne enregistre sa voix, l'outil la nettoie et la pose entre les extraits.
 // L'enregistrement est gardé sur l'appareil toutes les 3 secondes : un appel ou un onglet fermé n'en fait perdre qu'un bout.
-import { enMots, jetons } from './accord.js?v=51';
-import { Son } from './tranches.js?v=51';
-import { garderVoix, lireVoix } from './garde.js?v=51';
+import { enMots, jetons } from './accord.js?v=52';
+import { Son } from './tranches.js?v=52';
+import { garderVoix, lireVoix } from './garde.js?v=52';
 const SR = 48000, MAX = 180, $ = i => document.getElementById(i), sec = s => { s = Math.floor(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const faire = (n, t, c) => { const e = document.createElement(n); if (t) e.textContent = t; if (c) e.className = c; return e; };
 export const titre = c => c == 'a' ? 'Lancement' : c == 'z' ? 'Conclusion' : 'Ta voix';
@@ -35,12 +35,12 @@ export function creerPrises(o) {
   async function analyser(c, avecMots) {
     const v = V[c], moi = vie, la = () => moi == vie && V[c] == v, F = [], neuf = u => { const f = o.fil(u); F.push(f); return f; }; v.calcul = avecMots ? 'J\'écris les mots…' : 'Je prépare ta voix…'; peindre();
     try {
-      const x16 = await o.convertir(enTampon(v.brut), 16000), son = neuf('son.js?v=51'), dire = async (m, t) => (await son.demander(m, t)).r, D = await dire({ type: 'ecouter', pcm: new Son(x16.length).mettre(x16, 0).i, texte: true }), duree = v.brut.length / SR;
+      const x16 = await o.convertir(enTampon(v.brut), 16000), son = neuf('son.js?v=52'), dire = async (m, t) => (await son.demander(m, t)).r, D = await dire({ type: 'ecouter', pcm: new Son(x16.length).mettre(x16, 0).i, texte: true }), duree = v.brut.length / SR;
       v.bouts = D?.length ? [Math.max(0, D[0][0] - .1), Math.min(duree, D.at(-1)[1] + .25)] : [0, duree];
-      if (avecMots) { while (la() && !o.pret()) await new Promise(r => setTimeout(r, 500)); if (!la()) return; const w = neuf('leger.js?v=51'); w.suivi = d => { if (la() && d.neuf && !d.pret) { v.calcul = `Téléchargement de la transcription, une seule fois : ${Math.round(d.suivi * 100)} %`; peindre(); } };
+      if (avecMots) { while (la() && !o.pret()) await new Promise(r => setTimeout(r, 500)); if (!la()) return; const w = neuf('leger.js?v=52'); w.suivi = d => { if (la() && d.neuf && !d.pret) { v.calcul = `Téléchargement de la transcription, une seule fois : ${Math.round(d.suivi * 100)} %`; peindre(); } };
         await w.demander({ type: 'ouvrir', fils: crossOriginIsolated ? 2 : 1, reserve: false }); if (!la()) return; const y = new Float32Array(x16.length + 16000); y.set(x16); const J = jetons(enMots(await w.demander({ type: 'lire', pcm: y }, [y.buffer]), 0), duree), Ph = await dire({ type: 'phrases', morceaux: [J], fin: true }) || []; if (!la()) return;
         const M = Ph.flatMap(p => p.mots).filter(m => m.t);
-        if (o.fin()) try { const l = neuf('relire.js?v=51'); await l.demander({ type: 'ouvrir', moteur: 'linto' }); const z = x16.slice(), { euhs } = await l.demander({ type: 'lire', pcm: z }, [z.buffer]); if (euhs?.length) placer(M, await dire({ type: 'bornes', L: euhs })); } catch {}
+        if (o.fin()) try { const l = neuf('relire.js?v=52'); await l.demander({ type: 'ouvrir', moteur: 'linto' }); const z = x16.slice(), { euhs } = await l.demander({ type: 'lire', pcm: z }, [z.buffer]); if (euhs?.length) placer(M, await dire({ type: 'bornes', L: euhs })); } catch {}
         v.M = M.map(m => ({ t: m.h ? 'euh' : m.t, a: m.a, b: m.b, h: m.h || 0 })); v.x = new Set(v.M.map((m, k) => euh(m) ? k : -1).filter(k => k >= 0)); } }
     catch (e) { if (la() && avecMots) o.msg('Ta voix est gardée, mais je n\'ai pas réussi à écrire les mots.', 6000); }
     finally { F.forEach(f => f.fermer()); if (la()) { garder(c); await rendre(c); } } }
