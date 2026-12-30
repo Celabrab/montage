@@ -26,8 +26,7 @@ onmessage = async ({ data: m }) => { try {
   else if (m.type === 'proposer') r = JSON.parse(M.proposer(m.duree, m.angle, m.nb || 3)) || [];
   else if (m.type === 'autour') r = JSON.parse(M.autour(m.duree, m.a, m.b)) || [];
   else if (m.type === 'monter') { const o = M.monter(m.bruts, m.nets, JSON.stringify(m.reglages)); r = { avant: o.avant, pcm: o.apres, lufs: o.lufs, duree: o.apres.length / 48000 }; }
-  // joindre : les morceaux dans l'ordre, avec un court silence (blancs[k], en secondes) après chacun.
-  else if (m.type === 'joindre') { const coller = L => { const x = new Float32Array(L.reduce((n, y, k) => n + y.length + Math.round((m.blancs[k] || 0) * 48000), 0)), T = []; let o = 0; L.forEach((y, k) => { x.set(y, o); T.push([o / 48000, (o + y.length) / 48000]); o += y.length + Math.round((m.blancs[k] || 0) * 48000); }); return [x, T]; }, [x, parts] = coller(m.L); r = { pcm: x, parts, apres: wav(x), avant: m.avant && wav(coller(m.avant)[0]), duree: x.length / 48000 }; }
+  else if (m.type === 'wav') r = new Blob([wav(m.x)], { type: 'audio/wav' });
   else if (m.type === 'mp3') r = await mp3(m.x);
   postMessage({ id: m.id, r });
 } catch (e) { postMessage({ id: m.id, erreur: String(e && e.message || e) }); } };

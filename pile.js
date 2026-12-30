@@ -1,0 +1,10 @@
+// Une liste de lignes que l'on fait glisser par leur poignée (.pg), à la souris, au doigt ou aux flèches du clavier.
+/** fini(ordre) reçoit les data-cle dans leur nouvel ordre. */
+export function glisser(liste, fini) {
+  const lignes = () => [...liste.children].filter(e => e.dataset.cle), dire = () => fini(lignes().map(e => e.dataset.cle)); let l = null;
+  liste.addEventListener('pointerdown', e => { const p = e.target.closest?.('.pg'); if (!p || e.button) return; e.preventDefault(); l = p.closest('[data-cle]'); liste.setPointerCapture(e.pointerId); liste.classList.add('tri'); l.classList.add('leve'); });
+  liste.addEventListener('pointermove', e => { if (!l) return; const zone = liste.closest('#gauche'), r = zone?.getBoundingClientRect(); if (r) { if (e.clientY < r.top + 50) zone.scrollTop -= 12; else if (e.clientY > r.bottom - 50) zone.scrollTop += 12; } for (const x of lignes()) { if (x == l) continue; const b = x.getBoundingClientRect(), m = b.top + b.height / 2, apres = !!(l.compareDocumentPosition(x) & 4); if (apres && e.clientY > m) { x.after(l); } else if (!apres && e.clientY < m) { x.before(l); break; } } });
+  const lacher = () => { if (!l) return; l.classList.remove('leve'); liste.classList.remove('tri'); l = null; dire(); }; liste.addEventListener('pointerup', lacher); liste.addEventListener('pointercancel', lacher);
+  liste.addEventListener('keydown', e => { const p = e.target.closest?.('.pg'); if (!p || !/^Arrow(Up|Down)$/.test(e.key)) return; e.preventDefault(); const x = p.closest('[data-cle]'), L = lignes(), k = L.indexOf(x), y = L[k + (e.key == 'ArrowUp' ? -1 : 1)]; if (!y) return; e.key == 'ArrowUp' ? y.before(x) : y.after(x); const c = x.dataset.cle; dire(); liste.querySelector(`[data-cle="${c}"] .pg`)?.focus(); });
+}
+export const poignee = nom => { const p = document.createElement('button'); p.type = 'button'; p.className = 'pg'; p.setAttribute('aria-label', `Déplacer ${nom} : flèches haut et bas`); p.title = 'Glisse pour changer l\'ordre'; return p; };
