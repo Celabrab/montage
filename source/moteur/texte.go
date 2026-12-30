@@ -230,6 +230,15 @@ func Lexique(mots []Mot) []Mot {
 	return out
 }
 
+// Apprendre ajoute des expressions « entendu => corrigé », une par ligne.
+func Apprendre(lignes string) {
+	for _, l := range strings.Split(lignes, "\n") {
+		if a, b, ok := strings.Cut(l, "=>"); ok && strings.TrimSpace(b) != "" && strings.Contains(unites(a), " ") {
+			forces[unites(a)] = strings.TrimSpace(b)
+		}
+	}
+}
+
 // Groupe : N mots, à partir du rang I, à remplacer par T.
 type Groupe struct {
 	I int    `json:"i"`

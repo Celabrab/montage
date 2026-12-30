@@ -1,7 +1,7 @@
-import { enMots, jetons, norme } from './accord.js?v=17';
-import { voter } from './vote.js?v=17';
-import { dico, inconnu, lieux, elus, appris, apprendre, nbAppris, oublier } from './dico.js?v=17';
-import { creerTable } from './table.js?v=17';
+import { enMots, jetons, norme } from './accord.js?v=18';
+import { voter } from './vote.js?v=18';
+import { dico, inconnu, lieux, elus, appris, apprendre, nbAppris, oublier, reprendre, copie, aPartager, DEPOT, commun, expressions } from './dico.js?v=18';
+import { creerTable } from './table.js?v=18';
 // REM Montage, version navigateur. Tout se passe sur l'appareil : aucun son n'est envoyé.
 const $ = i => document.getElementById(i), SR = 48000;
 const TEL = /iPhone|iPad|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
@@ -25,7 +25,7 @@ function fil(url) {
     fermer() { w && w.terminate(); w = null; for (const p of attente.values()) p[1](Error('annulé')); attente.clear(); } };
   return o;
 }
-const son = fil('son.js?v=17'), CPU = navigator.hardwareConcurrency || 1, FORT = !TEL && (navigator.deviceMemory || 8) >= 4;
+const son = fil('son.js?v=18'), CPU = navigator.hardwareConcurrency || 1, FORT = !TEL && (navigator.deviceMemory || 8) >= 4;
 // Transcription : un seul moteur, qui ne connaît que le français. Sur ordinateur, plusieurs exemplaires se partagent le son.
 let oreilles = [], chaud = null; const lacher = () => { oreilles.forEach(o => o.fermer()); oreilles = []; chaud = null; };
 const AVANT = 10; // secondes relues avant chaque part, pour que le moteur soit déjà lancé
@@ -33,7 +33,7 @@ const NB = !FORT ? 1 : Math.max(1, CPU > 4 ? Math.min((navigator.deviceMemory ||
 // Le moteur démarre pendant que la page lit le son : une attente de moins.
 function chauffer(ouverture) {
   lacher(); const fils = NB == 1 && crossOriginIsolated ? Math.max(1, Math.min(4, CPU > 4 ? CPU >> 1 : CPU)) : 1, m = { type: 'ouvrir', fils, reserve: !TEL };
-  oreilles = Array.from({ length: NB }, () => fil('leger.js?v=17')); oreilles[0].suivi = ouverture;
+  oreilles = Array.from({ length: NB }, () => fil('leger.js?v=18')); oreilles[0].suivi = ouverture;
   const un = oreilles[0].demander(m), prets = oreilles.map((o, k) => k ? un.then(() => o.demander(m)) : un); prets.forEach(p => p.catch(() => {})); return chaud = { eq: oreilles, prets };
 }
 // Des parts courtes au début, pour montrer du texte vite, puis des parts plus longues.
@@ -53,12 +53,12 @@ async function transcrire({ eq, prets }, x, parts, duree, lecture, arrive) {
   await Promise.all(eq.map(async (o, k) => { let q;
     try { await prets[k]; while (q = file.shift()) await lire(o, q); } catch (e) { panne = e; if (q) { q.fait = 0; file.unshift(q); } } o.fermer(); }));
   if (M.includes(null)) { // un exemplaire a manqué de mémoire : on finit avec un seul
-    if (panne?.message == 'annulé' || eq.length == 1) throw panne; const o = fil('leger.js?v=17'); oreilles = [o]; await o.demander({ type: 'ouvrir', fils: 1 });
+    if (panne?.message == 'annulé' || eq.length == 1) throw panne; const o = fil('leger.js?v=18'); oreilles = [o]; await o.demander({ type: 'ouvrir', fils: 1 });
     for (const q of parts) if (!M[parts.indexOf(q)]) await lire(o, q);
   }
   lacher();
 }
-const son_ = async (m, t) => (await son.demander(m, t)).r, atelier = fil('son.js?v=17'); // un second fil pour les longs calculs : la recherche ne les attend pas
+const son_ = async (m, t) => (await son.demander(m, t)).r, atelier = fil('son.js?v=18'); // un second fil pour les longs calculs : la recherche ne les attend pas
 
 let S = null, P = [], props = [], sel = new Set(), coupes = new Set(), mont = null, mode = 'apres', tour = 0, charge, travail = 0, urls = {};
 const mmss = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -143,7 +143,7 @@ async function relecture(s) {
   const la = () => S == s, x = s.x16; s.x16 = null; if (navigator.connection?.saveData) return;
   const G = []; let g = null; P.forEach((p, i) => { if (!g || p.fin - P[g[0]].debut > 24) G.push(g = []); g.push(i); });
   const doute = L => L.reduce((n, i) => n + P[i].mots.filter(m => !m.h && !m.ok && (m.s < .95 || inconnu(m.t))).length, 0); G.sort((a, b) => doute(b) - doute(a)); // les passages les plus douteux d'abord
-  lecteurs = [fil('relire.js?v=17'), fil('relire.js?v=17')]; const [A, B] = lecteurs, dire = p => { if (la()) { barre(`Toute l'interview est écrite. Je relis les mots douteux sans te gêner : ${Math.round(p * 100)} %.`); $('ecrit-b').style.width = Math.max(1, p * 100) + '%'; } }; dire(0);
+  lecteurs = [fil('relire.js?v=18'), fil('relire.js?v=18')]; const [A, B] = lecteurs, dire = p => { if (la()) { barre(`Toute l'interview est écrite. Je relis les mots douteux sans te gêner : ${Math.round(p * 100)} %.`); $('ecrit-b').style.width = Math.max(1, p * 100) + '%'; } }; dire(0);
   await Promise.all([A.demander({ type: 'ouvrir', moteur: 'linto' }), B.demander({ type: 'ouvrir', moteur: 'nvidia' })]); let n = 0, corriges = 0;
   for (const L of G) { while (enCours && la()) await enCours.catch(() => {}); if (!la()) return;
     const a = Math.max(0, P[L[0]].debut - .3), b = P[L.at(-1)].fin + .4, y = x.slice(Math.round(a * 16000), Math.round(b * 16000)), z = y.slice();
@@ -294,7 +294,7 @@ async function tranches(besoin, continuer, fait) {
   const s = S, file = besoin.filter(k => !s.nets.has(k)); for (const k of besoin) if (s.nets.has(k)) { const v = s.nets.get(k); s.nets.delete(k); s.nets.set(k, v); }
   if (file.length) {
     module ??= fetch(new URL('df_bg.wasm', import.meta.url)).then(r => { if (!r.ok) throw Error('Le filtre de bruit ne se charge pas.'); return r.arrayBuffer(); }).then(b => WebAssembly.compile(b)); let m; try { m = await module; } catch (e) { module = null; throw e; }
-    filtres ??= Array.from({ length: TEL ? 2 : Math.max(1, Math.min(6, CPU - 1)) }, () => fil('filtre.js?v=17')); const total = file.length; let n = 0; fait(0);
+    filtres ??= Array.from({ length: TEL ? 2 : Math.max(1, Math.min(6, CPU - 1)) }, () => fil('filtre.js?v=18')); const total = file.length; let n = 0; fait(0);
     await Promise.all(filtres.map(async f => { while (file.length && continuer()) { const k = file.shift(), i = k * TR, d = Math.max(0, i - 2 * SR), x = s.brut.slice(d, Math.min(s.brut.length, i + TR + JOINT)); const { r } = await f.demander({ x, module: f.pret ? undefined : m }, [x.buffer]); f.pret = true; s.nets.set(k, r.slice(i - d)); fait(++n / total); } }));
   }
   const max = besoin.length + (TEL ? 6 : 40); for (const k of s.nets.keys()) { if (s.nets.size <= max) break; if (!besoin.includes(k)) s.nets.delete(k); }
@@ -366,8 +366,13 @@ $('fiche').onsubmit = e => { e.preventDefault(); if (!ouverte) return; const m =
   if (t != avant) { retouche(); lister(); } suite(); };
 
 // L'outil retient les corrections d'un son à l'autre, sur cet appareil seulement.
-function retenu() { const n = nbAppris(); $('n-appris').hidden = !n; $('t-appris').textContent = n > 1 ? `L'outil a retenu ${n} de tes corrections. Il s'en sert pour tes prochains sons, sur cet appareil.` : "L'outil a retenu ta correction. Il s'en sert pour tes prochains sons, sur cet appareil."; }
-$('b-oublier').onclick = () => { if (confirm('Oublier toutes les corrections retenues ? Le texte affiché ne change pas.')) { oublier(); retenu(); } }; retenu();
+function retenu() { const n = nbAppris(); $('t-appris').textContent = n ? `Corrections retenues sur cet appareil : ${n}` : 'Corrections retenues'; $('b-partager').disabled = $('b-copie').disabled = $('b-oublier').disabled = !n; }
+$('b-oublier').onclick = () => { if (confirm('Oublier toutes les corrections retenues sur cet appareil ? Le texte affiché ne change pas.')) { oublier(); retenu(); } };
+$('b-copie').onclick = () => { telecharger(new Blob([copie()], { type: 'text/plain' }), 'corrections REM.txt'); msg('La copie est dans tes téléchargements. Garde-la : elle sert si le navigateur est vidé.', 7000); };
+$('f-copie').onchange = essai(async () => { const f = $('f-copie').files[0]; if (!f) return; const n = reprendre(await f.text()); $('f-copie').value = ''; retenu(); msg(n ? `${n} ${n > 1 ? 'corrections reprises' : 'correction reprise'}. Elles serviront au prochain son.` : 'Je ne trouve aucune correction dans ce fichier.', 7000); });
+$('b-partager').onclick = () => { const { lignes: L, prives: n } = aPartager(), nom = n ? ` ${n} ${n > 1 ? 'noms propres inconnus restent' : 'nom propre inconnu reste'} sur cet appareil.` : ''; if (!L.length) return msg('Rien de nouveau à partager.' + nom, 8000);
+  open(`https://github.com/${DEPOT}/new/main?filename=${encodeURIComponent('corrections/' + new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-') + '.txt')}&value=${encodeURIComponent(L.join('\n') + '\n')}`, '_blank', 'noopener'); msg('GitHub s\'ouvre. Relis la liste, puis clique sur « Commit changes ».' + nom, 12000); };
+retenu(); const enseigner = () => { const l = expressions(); if (l) son_({ type: 'apprendre', lignes: l }).catch(() => {}); }; enseigner(); commun.then(enseigner);
 
 // ---------- sorties ----------
 function telecharger(b, nom) { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nom.replace(/[<>:"/\\|?*]/g, ''); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }

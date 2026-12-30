@@ -1,5 +1,5 @@
-import { LIEUX } from './lieux.js?v=17';
-import { ELUS } from './elus.js?v=17';
+import { LIEUX } from './lieux.js?v=18';
+import { ELUS } from './elus.js?v=18';
 // Dictionnaire français tenu dans 460 Ko (filtre de Bloom : il peut croire connaître un mot sur cent qui n'existe pas, jamais l'inverse).
 let B = null; export const dico = fetch(new URL('dico.bin', import.meta.url)).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => { B = new Uint8Array(b); }).catch(() => {});
 const h = (w, x) => { for (let i = 0; i < w.length; i++) x = Math.imul(x ^ w.charCodeAt(i), 16777619) >>> 0; return (x ^ x >>> 15) >>> 0; };
@@ -57,6 +57,25 @@ export function apprendre(entendu, corrige, nouveauSon) {
 }
 /** sûr : le mot entendu n'existe pas en français. Un nom propre inconnu doit avoir été corrigé dans deux sons. Un vrai mot est seulement proposé. */
 export function appris(t) {
-  const e = net(t), k = e.toLowerCase(); if (!B || !a(k)) return []; const [c, n] = APPRIS[k];
+  const e = net(t), k = e.toLowerCase(), v = a(k) ? APPRIS[k] : Object.prototype.hasOwnProperty.call(COMMUN, k) ? COMMUN[k] : null; if (!B || !v) return []; const [c, n] = v;
   return [{ t: t.replace(/’/g, "'").replace(e, () => c), sûr: inconnu(e) || (/^\p{Lu}/u.test(e) && n > 1 && !dedans(k.replace(/œ/g, 'oe')) && !NOMS.has(k) && !FAMILLES.has(k)) }];
 }
+const EXPR = new Set(); export const expressions = () => [...EXPR].join('\n'); // celles de plusieurs mots, écrites à la main dans la liste commune
+/** Lignes « mot entendu => mot corrigé », lues dans une copie de secours ou dans la liste commune. Rend le nombre de lignes reprises. */
+function lire(texte, ou) { let n = 0; for (const l of texte.split(/\r?\n/)) { const m = l.match(/^\s*(.{3,60}?)\s*=>\s*(.{1,60}?)\s*$/); if (!m) continue; if (/\S\s+\S/.test(m[1])) { EXPR.add(m[1] + ' => ' + m[2]); continue; } if (/\d/.test(m[1])) continue; const k = net(m[1]).toLowerCase(), t = net(m[2]); if (k.length > 2 && t) { ou[k] = [t, 2]; n++; } } return n; }
+export const reprendre = texte => { const n = lire(texte, APPRIS); garder(); return n; };
+export const copie = () => Object.entries(APPRIS).map(([k, [t]]) => k + ' => ' + t).join('\n') + '\n';
+/** Ce qui peut aller dans la liste commune, qui est publique : ni ce qui y est déjà, ni un nom propre que l'outil ne connaît pas (ce peut être un particulier). */
+export function aPartager() {
+  const connu = w => !/\p{Lu}/u.test(w) || /^\p{Lu}{2,6}$/u.test(w) || NOMS.has(w.toLowerCase()) || FAMILLES.has(w.toLowerCase()), L = [], prives = []; let taille = 0;
+  for (const [k, [t]] of Object.entries(APPRIS)) { if (COMMUN[k]?.[0] == t) continue; if (!t.replace(/(^|\s)(?:[ldjmtsnc]|qu)'/gi, '$1').split(/\s+/).every(connu)) { prives.push(k); continue; } const l = k + ' => ' + t; if ((taille += encodeURIComponent(l).length + 3) > 6000) break; L.push(l); }
+  return { lignes: L, prives: prives.length };
+}
+// Liste commune : les fichiers du dossier « corrections » du dépôt, gardés en mémoire pour marcher sans Internet.
+export const DEPOT = 'Celabrab/montage'; const CLE2 = 'rem-commun'; let COMMUN = {}, F = {}; try { F = JSON.parse(localStorage.getItem(CLE2)) || {}; } catch {}
+const assembler = () => { COMMUN = {}; Object.keys(F).sort().forEach(n => lire(F[n][1], COMMUN)); }; assembler();
+export const commun = (async () => {
+  const r = await fetch(`https://api.github.com/repos/${DEPOT}/contents/corrections`); if (!r.ok) return; const N = {};
+  await Promise.all((await r.json()).filter(f => f.name.endsWith('.txt')).map(async f => { if (F[f.name]?.[0] == f.sha) { N[f.name] = F[f.name]; return; } const q = await fetch(f.download_url); if (q.ok) N[f.name] = [f.sha, await q.text()]; else if (F[f.name]) N[f.name] = F[f.name]; }));
+  F = N; assembler(); try { localStorage.setItem(CLE2, JSON.stringify(F)); } catch {}
+})().catch(() => {});

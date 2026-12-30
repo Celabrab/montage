@@ -110,6 +110,8 @@ func main() {
 		}
 		return a[0].String()
 	})
+	// apprendre(lignes) : expressions de la liste commune.
+	fn("apprendre", func(a []js.Value) any { moteur.Apprendre(a[0].String()); return nil })
 	// lexiques(mots d'une phrase) : les groupes de mots à rétablir ensemble, comme « val de l'air ».
 	fn("lexiques", func(a []js.Value) any {
 		var ts []string
