@@ -110,6 +110,12 @@ func main() {
 		}
 		return a[0].String()
 	})
+	// lexiques(mots d'une phrase) : les groupes de mots à rétablir ensemble, comme « val de l'air ».
+	fn("lexiques", func(a []js.Value) any {
+		var ts []string
+		json.Unmarshal([]byte(a[0].String()), &ts)
+		return texte(moteur.Groupes(ts))
+	})
 	fn("proposer", func(a []js.Value) any {
 		return texte(moteur.Proposer(phrases, a[0].Float(), a[1].String(), a[2].Int()))
 	})

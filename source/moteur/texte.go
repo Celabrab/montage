@@ -230,6 +230,29 @@ func Lexique(mots []Mot) []Mot {
 	return out
 }
 
+// Groupe : N mots, à partir du rang I, à remplacer par T.
+type Groupe struct {
+	I int    `json:"i"`
+	N int    `json:"n"`
+	T string `json:"t"`
+}
+
+// Groupes dit quels mots d'une phrase le lexique changerait.
+func Groupes(ts []string) []Groupe {
+	mots := make([]Mot, len(ts))
+	for i, t := range ts {
+		mots[i] = Mot{Texte: t, Debut: float64(i), Fin: float64(i)}
+	}
+	out := []Groupe{}
+	for _, m := range Lexique(mots) {
+		i, n := int(m.Debut), int(m.Fin-m.Debut)+1
+		if m.Lex && m.Texte != strings.Join(ts[i:i+n], " ") {
+			out = append(out, Groupe{i, n, m.Texte})
+		}
+	}
+	return out
+}
+
 // ---------- phrases ----------
 
 var abrev = map[string]bool{"m.": true, "mm.": true, "mme.": true, "dr.": true, "st.": true, "ste.": true}
