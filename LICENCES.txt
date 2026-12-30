@@ -5,6 +5,8 @@ REM Montage utilise ces composants libres :
   https://huggingface.co/linagora/linto_stt_fr_fastconformer
 - FastConformer français (stt_fr_fastconformer_hybrid_large_pc), NVIDIA, licence CC BY 4.0, converti pour ONNX (« int8 »), encodeur découpé en trois. Sert à la relecture.
   https://huggingface.co/nvidia/stt_fr_fastconformer_hybrid_large_pc
+- Dictionnaire français : an-array-of-french-words (MIT) et dictionary-fr, d'après Dicollecte (MPL 2.0), réunis dans dico.bin. https://github.com/wooorm/dictionaries
+- Noms des élus (elus.js) : nosparlementaires.fr et civiqo.fr, d'après le Répertoire national des élus, relevé du 30 décembre 2026.
 - parakeet.js (calcul du spectre, fichier mel.js), licence MIT. https://www.npmjs.com/package/parakeet.js
 - ONNX Runtime Web, Microsoft, licence MIT. https://github.com/microsoft/onnxruntime
 - DeepFilterNet 3, licences MIT et Apache 2.0, paquet @lofcz/deepfilternet-web. Trois seuils ont été alignés sur le programme officiel.

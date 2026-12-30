@@ -1,0 +1,44 @@
+import { LIEUX } from './lieux.js?v=14';
+import { ELUS } from './elus.js?v=14';
+// Dictionnaire français tenu dans 460 Ko (filtre de Bloom : il peut croire connaître un mot sur cent qui n'existe pas, jamais l'inverse).
+let B = null; export const dico = fetch(new URL('dico.bin', import.meta.url)).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => { B = new Uint8Array(b); }).catch(() => {});
+const h = (w, x) => { for (let i = 0; i < w.length; i++) x = Math.imul(x ^ w.charCodeAt(i), 16777619) >>> 0; return (x ^ x >>> 15) >>> 0; };
+function dedans(w) { const M = B.length * 8, a = h(w, 2166136261), b = (h(w, 84696351) | 1) >>> 0; for (let i = 0; i < 7; i++) { const q = (a + i * b) % M; if (!(B[Math.floor(q / 8)] >> (q % 8) & 1)) return false; } return true; }
+const VUS = new Map();
+/** Vrai si une partie du mot n'est pas dans le dictionnaire. Les noms propres, les sigles et les nombres sont laissés de côté. */
+export function inconnu(t) {
+  if (!B) return false; if (VUS.has(t)) return VUS.get(t); const w = t.replace(/’/g, "'").replace(/^[«"(]+|[.,;:!?…»")]+$/g, '').replace(/^(?:[ldjmtsnc]|qu|jusqu|lorsqu|puisqu|quoiqu)'(?=.)/i, '');
+  let r = false; for (const m of w.split(/\s+/)) { if (m.length < 3 || /\d/.test(m) || /\p{Lu}/u.test(m)) continue; const n = m.toLowerCase().replace(/œ/g, 'oe').replace(/æ/g, 'ae'); if (!dedans(n) && !n.split(/['-]/).every(p => p.length < 3 || dedans(p))) r = true; }
+  VUS.set(t, r); return r;
+}
+
+// ---------- lieux mal entendus ----------
+const REGLES = [[/œu|oeu/g, 'E'], [/eau|au/g, 'o'], [/ph/g, 'f'], [/qu/g, 'k'], [/ch/g, 'S'], [/gn/g, 'N'], [/ill(?=[aeiou])/g, 'Y'], [/c(?=[eéèêiîy])/g, 's'], [/ç/g, 's'], [/c/g, 'k'], [/g(?=[eéèêiîy])/g, 'j'], [/gu(?=[eéèêi])/g, 'g'], [/ain|ein|in(?![aeiouy])/g, 'I'], [/an|am(?=[bp])|en(?![aeiouyn])/g, 'A'], [/on(?![aeiouyn])/g, 'O'], [/ou/g, 'U'], [/ai|ei|ey(?![aeiou])|[èêëé]/g, 'è'], [/[àâ]/g, 'a'], [/[îïy]/g, 'i'], [/ô/g, 'o'], [/[ûùü]/g, 'u'], [/h/g, ''], [/z/g, 's'], [/(.)\1/g, '$1'], [/(?<=.{2})e?s?$/, ''], [/(?<=.{2})[tdpx]$/, '']];
+const son = t => REGLES.reduce((w, [a, b]) => w.replace(a, b), t.toLowerCase().replace(/^saint(e?)[\s-]/, 'st$1').replace(/[\s'’-]/g, ''));
+const CARTE = LIEUX.map(l => [l, son(l)]), NOMS = new Set(LIEUX.flatMap(l => [l.toLowerCase(), ...l.toLowerCase().split('-')]));
+function ecart(a, b) { let d = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const e = [i]; for (let j = 1; j <= b.length; j++) e[j] = Math.min(d[j] + 1, e[j - 1] + 1, d[j - 1] + (a[i - 1] != b[j - 1])); d = e; } return d[b.length]; }
+/** Lieux qui sonnent comme ce mot, s'il n'existe pas en français. sûr : le son est exactement le même. */
+export function lieux(t) {
+  const m = t.replace(/’/g, "'").match(/^([«"(]*(?:(?:[ldjmtsn]|qu)')?)(.*?)([.,;:!?…»")]*)$/i); if (!B || !m || m[2].length < 4 || /[\d\s]/.test(m[2])) return [];
+  const w = m[2], bas = w.toLowerCase(); if (NOMS.has(bas) || !(/\p{Lu}/u.test(w) ? !dedans(bas.replace(/œ/g, 'oe')) && !/\p{Lu}{2}/u.test(w) : inconnu(w))) return [];
+  const k = son(w), o = []; if (k.length < 3) return o; for (const [l, q] of CARTE) { if (q[0] != k[0]) continue; const d = ecart(k, q) / Math.max(k.length, q.length); if (d <= .34) o.push([d, l]); }
+  o.sort((a, b) => a[0] - b[0]); return o.slice(0, 2).map(([d, l]) => ({ t: m[1] + l + m[3], sûr: d == 0 && k.length > 3 && (!o[1] || o[1][0] > 0) }));
+}
+
+// ---------- élus mal entendus ----------
+// Un nom ne change tout seul que s'il sonne exactement pareil ET suit le prénom de cette personne, ou un titre (« monsieur », « la maire »…) si le nom est rare.
+// Dans tous les autres cas, il est au mieux proposé dans la fiche du mot, que la personne ouvre elle-même.
+const TITRE = /^(monsieur|madame|messieurs|mesdames|maire|mairesse|député|députée|sénateur|sénatrice|président|présidente|élu|élue)$/i;
+const COURANTS = new Set('alonso amiens armand bernadet bernard blanc blanchard bonnet bouchet brun bureau castets charles charrier claverie clavier david didier dupuy durand gaillard garcia gauthier gil gomez guerin joubert laborde lafon lambert lapeyre laporte lasserre laurent lauret lebon lopez martin marty melon mercier moutier muller normand paris perez peron pujol pujols renaud rodriguez rousset sarrazin tessier thierry'.split(' '));
+const GENS = ELUS.split('|').map(e => { const i = e.indexOf(' '), nom = e.slice(i + 1), bout = nom.match(/\S+$/)[0]; return { prenom: son(e.slice(0, i)), nom: bout, bas: bout.toLowerCase(), k: son(bout) }; }), FAMILLES = new Set(GENS.map(g => g.bas));
+/** Noms d'élus qui sonnent comme ce mot, d'après les deux mots d'avant. */
+export function elus(t, avant, avant2) {
+  const m = t.replace(/’/g, "'").match(/^([«"(]*(?:(?:[ld]|qu)')?)(.*?)([.,;:!?…»")]*)$/i); if (!B || !m || m[2].length < 3 || /[\d\s]/.test(m[2]) || /\p{Lu}{2}/u.test(m[2])) return [];
+  const w = m[2], bas = w.toLowerCase(), maj = /^\p{Lu}/u.test(w); if (maj && FAMILLES.has(bas)) return [];
+  const net = x => (x || '').replace(/^[«"(]+/, ''), v = net(avant), v2 = net(avant2); if (/[.?!…:;,]$/.test(v)) return [];
+  const existe = dedans(bas.replace(/œ/g, 'oe')), titre = TITRE.test(v), k = son(w), prenoms = /^\p{Lu}/u.test(v) ? [son(v), son(v2 + v)] : [], o = []; if (k.length < 2) return [];
+  for (const g of GENS) { if (g.k[0] != k[0]) continue; const pr = prenoms.includes(g.prenom); if (!pr && !titre && (existe || k.length < 4)) continue; if (!pr && existe && !maj) continue;
+    const d = ecart(k, g.k) / Math.max(k.length, g.k.length); if (d > (pr ? .34 : titre ? .25 : .17)) continue;
+    o.push({ d: d - (pr ? 1 : 0), t: g.nom, sûr: d == 0 && (maj || !existe) && (pr || (titre && k.length > 3 && !existe && !COURANTS.has(g.bas))) }); }
+  o.sort((a, b) => a.d - b.d); const r = o.filter((x, i) => o.findIndex(y => y.t == x.t) == i).slice(0, 2); if (r[1] && r[1].d == r[0].d) r.forEach(x => { x.sûr = false; }); return r.map(x => ({ t: m[1] + x.t + m[3], sûr: x.sûr }));
+}

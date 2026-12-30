@@ -34,3 +34,48 @@ Saint-Marianne => Saint-Mariens
 métropolitain de cerne => métropolitain de SERM
 qualification de cernes => qualification de SERM
 qualification de cerne => qualification de SERM
+l'ibourne => Libourne
+d'arcachon => d'Arcachon
+arcachon => Arcachon
+médocle => Médoc
+médophe => Médoc
+ligne du médoc => ligne du Médoc
+gens de médoc => gens du Médoc
+Samariens => Saint-Mariens
+Samarien => Saint-Mariens
+Samarianne => Saint-Mariens
+Saint-Maria Langon => Saint-Mariens Langon
+val de l'air => Val de l'Eyre
+nouvelle-Aquitaine => Nouvelle-Aquitaine
+nouvelle aquitaine => Nouvelle-Aquitaine
+région nouvelle aquitaine => région Nouvelle-Aquitaine
+SNCF voyageur => SNCF Voyageurs
+SNCF voyageurs => SNCF Voyageurs
+SNCF réseau => SNCF Réseau
+Médoc
+Blayais
+Libournais
+Bazadais
+Réolais
+Sauternais
+Graves
+Garonne
+Dordogne
+Ciron
+Dropt
+Eyre
+Isle
+Marmande
+Bergerac
+Agen
+Périgueux
+Dax
+Casteljaloux
+Duras
+Miramont-de-Guyenne
+Landes
+Lot-et-Garonne
+Aquitaine
+Gironde
+Guyenne
+Cadillac
