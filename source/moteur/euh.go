@@ -3,10 +3,13 @@ package moteur
 import (
 	"math"
 	"regexp"
+	"strings"
 	"unicode"
 )
 
 var euhEcrit = regexp.MustCompile(`(?i)^[«"(]*(e+u+h+|h+e+u+h*|h+u+m+|h+m+|m+h+|m{2,})[.,…!?)»"]*$`)
+
+var eux = regexp.MustCompile(`(?i)^eux,$`)
 
 const stab, long = 8.0, 0.28
 
@@ -205,6 +208,10 @@ func (n Niveaux) CalerMots(ph []Phrase, de int, pcm []int16) {
 					continue
 				}
 			}
+			// Le blanc du texte est déjà expliqué par un « euh » : un second son court est le début du mot suivant (« les »).
+			if z := len(tr) - 1; z >= 0 && tr[z].p == i && tr[z].k == k && s[2] < long {
+				continue
+			}
 			tr = append(tr, trou{i, k, s})
 		}
 	}
@@ -264,6 +271,21 @@ func (n Niveaux) CalerMots(ph []Phrase, de int, pcm []int16) {
 		e := Mot{"euh", n.creux(x.s[0]-0.1, x.s[0]+0.02), n.creux(x.s[1]-0.02, x.s[1]+0.05), 1, sorte, false}
 		e.Fin = math.Max(math.Min(e.Fin, plafond), math.Min(e.Fin, x.s[4]-0.02))
 		e.Debut = math.Min(math.Max(e.Debut, plancher), math.Max(e.Debut, x.s[4]-0.12))
+		suivant := math.Inf(1)
+		if k < len(q.Mots) {
+			suivant = q.Mots[k].Debut
+		}
+		// « il est entré, eux, il… » : le « euh » a été écrit « eux ». Même son, donc un seul morceau.
+		faux := k > 0 && k+1 < len(q.Mots) && eux.MatchString(q.Mots[k].Texte) && strings.HasSuffix(q.Mots[k-1].Texte, ",")
+		if faux {
+			suivant = q.Mots[k+1].Debut
+		}
+		if f := n.jusquAuBlanc(e.Fin, suivant, q.Niveau-24); f > e.Fin {
+			e.Fin = f
+			if faux && q.Mots[k].Debut < f {
+				q.Mots = append(q.Mots[:k], q.Mots[k+1:]...)
+			}
+		}
 		if e.Fin < e.Debut+0.06 {
 			continue
 		}
@@ -276,6 +298,34 @@ func (n Niveaux) CalerMots(ph []Phrase, de int, pcm []int16) {
 		}
 		q.Mots = append(q.Mots[:k], append([]Mot{e}, q.Mots[k:]...)...)
 	}
+}
+
+// jusquAuBlanc prolonge la coupe quand la voix ne fait plus que s'éteindre avant un vrai blanc :
+// la fin d'un « euh », plus faible et éraillée, s'entendait encore. Un mot, lui, remonterait ou commencerait avant.
+func (n Niveaux) jusquAuBlanc(f, suivant, seuil float64) float64 {
+	i := int(f / n.win)
+	if i < 3 || i >= len(n.db) {
+		return f
+	}
+	haut := math.Max(n.db[i-1], math.Max(n.db[i-2], n.db[i-3])) + 2
+	c := 0
+	for j := i; j < len(n.db) && float64(j)*n.win < f+0.32; j++ {
+		if n.db[j] > haut {
+			return f
+		}
+		if n.db[j] >= seuil {
+			c = 0
+			continue
+		}
+		if c++; float64(c)*n.win >= 0.05 {
+			b := float64(j-c+1)*n.win + 0.02
+			if suivant < b-0.06 {
+				return f
+			}
+			return math.Max(f, b)
+		}
+	}
+	return f
 }
 
 // lettres compte ce qui se prononce à peu près : les lettres et les chiffres.

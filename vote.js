@@ -1,5 +1,5 @@
 // Vote entre trois lectures du même passage : le texte affiché, et deux relectures. Deux voix sur trois l'emportent.
-import { norme } from './accord.js?v=53';
+import { norme } from './accord.js?v=54';
 const HESITE = /^(e+u+h*|heu+h*|h)$/, RUN = 3, SUPPR = .7, SURE = .95; // au-dessus de cette confiance, le premier moteur garde son mot
 // Coupe un texte en petites unités : « l'étoile, » donne « l' » et « étoile, ».
 export const unites = t => (t.match(/[^\s\u00a0'’-]+['’-]?/g) || []).map(b => ({ b: b.replace('’', "'"), n: norme(b) })).filter(u => u.n && !HESITE.test(u.n));
