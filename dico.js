@@ -1,6 +1,6 @@
-import { LIEUX } from './lieux.js?v=54';
-import { EXPRESSIONS } from './expressions.js?v=54';
-import { ELUS } from './elus.js?v=54';
+import { LIEUX } from './lieux.js?v=55';
+import { EXPRESSIONS } from './expressions.js?v=55';
+import { ELUS } from './elus.js?v=55';
 // Dictionnaire français tenu dans 460 Ko (filtre de Bloom : il peut croire connaître un mot sur cent qui n'existe pas, jamais l'inverse).
 let B = null; export const dico = fetch(new URL('dico.bin', import.meta.url)).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => { B = new Uint8Array(b); }).catch(() => {});
 const h = (w, x) => { for (let i = 0; i < w.length; i++) x = Math.imul(x ^ w.charCodeAt(i), 16777619) >>> 0; return (x ^ x >>> 15) >>> 0; };
