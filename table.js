@@ -13,12 +13,12 @@ export function creerTable({ audio, changer, caler, ecouter, couper, msg }) {
   // ---------- dessin ----------
   function cretes() {
     const n = Math.ceil(X.length / PAS), m = Math.ceil(n / GROS); fins = new Float32Array(2 * n); gros = new Float32Array(2 * m); let h = .01;
-    for (let i = 0; i < n; i++) { let a = 0, b = 0; for (let k = i * PAS, z = Math.min(X.length, k + PAS); k < z; k += 2) { const y = X[k]; if (y < a) a = y; else if (y > b) b = y; } fins[2 * i] = a; fins[2 * i + 1] = b; const j = i / GROS | 0; if (a < gros[2 * j]) gros[2 * j] = a; if (b > gros[2 * j + 1]) gros[2 * j + 1] = b; }
+    for (let i = 0; i < n; i++) { let a = 0, b = 0; for (let k = i * PAS, z = Math.min(X.length, k + PAS); k < z; k += 2) { const y = X.i[k] / 32768; if (y < a) a = y; else if (y > b) b = y; } fins[2 * i] = a; fins[2 * i + 1] = b; const j = i / GROS | 0; if (a < gros[2 * j]) gros[2 * j] = a; if (b > gros[2 * j + 1]) gros[2 * j + 1] = b; }
     const q = Array.from({ length: m }, (_, j) => Math.max(-gros[2 * j], gros[2 * j + 1])).sort((a, b) => a - b); h = Math.max(h, q[Math.floor(.98 * (m - 1))]); gain = 1 / h;
   }
   function extremes(a, b) { // plus bas et plus haut entre deux temps
     let i = a * SR, j = b * SR, T = null, p = 1; if (j - i >= PAS * GROS) { T = gros; p = PAS * GROS; } else if (j - i >= PAS) { T = fins; p = PAS; }
-    let lo = 0, hi = 0; i = Math.max(0, Math.floor(i / p)); j = Math.max(i + 1, Math.ceil(j / p)); if (T) for (; i < j && 2 * i < T.length; i++) { if (T[2 * i] < lo) lo = T[2 * i]; if (T[2 * i + 1] > hi) hi = T[2 * i + 1]; } else for (; i < j && i < X.length; i++) { if (X[i] < lo) lo = X[i]; if (X[i] > hi) hi = X[i]; } return [lo, hi];
+    let lo = 0, hi = 0; i = Math.max(0, Math.floor(i / p)); j = Math.max(i + 1, Math.ceil(j / p)); if (T) for (; i < j && 2 * i < T.length; i++) { if (T[2 * i] < lo) lo = T[2 * i]; if (T[2 * i + 1] > hi) hi = T[2 * i + 1]; } else for (; i < j && i < X.length; i++) { const y = X.i[i] / 32768; if (y < lo) lo = y; if (y > hi) hi = y; } return [lo, hi];
   }
   // Silence autour d'un instant : on passe par-dessus les petits bruits isolés de moins d'un quart de seconde.
   function silence(t) {
