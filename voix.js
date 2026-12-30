@@ -19,12 +19,14 @@ function bouts(E) {
 }
 export function reunir(S, nb) {
   const centre = L => { const c = new Float32Array(S[0].e.length); for (const s of L) for (let i = 0; i < c.length; i++) c[i] += s.e[i] * (s.b - s.a); return unite(c); };
-  const longs = S.filter(s => s.b - s.a > 1.2), base = longs.length >= nb ? longs : S, n = base.length, K = base.map(a => Float32Array.from(base, b => produit(a.e, b.e))), G = base.map((s, i) => [i]), vifs = new Set(G.keys()), voisin = new Int32Array(n);
+  // nb = 0 : on réunit tant que les voix se ressemblent assez, puis on garde celles qui parlent assez longtemps.
+  const seul = !nb; nb ||= 1; const longs = S.filter(s => s.b - s.a > (seul ? .8 : 1.2)), base = longs.length >= nb ? longs : S, n = base.length, K = base.map(a => Float32Array.from(base, b => produit(a.e, b.e))), G = base.map((s, i) => [i]), vifs = new Set(G.keys()), voisin = new Int32Array(n);
   const chercher = i => { let m = -9, q = -1; for (const j of vifs) if (j != i && K[i][j] > m) { m = K[i][j]; q = j; } voisin[i] = q; }; if (n > nb) for (const i of vifs) chercher(i);
-  while (vifs.size > nb) { let m = -9, a = 0; for (const i of vifs) if (K[i][voisin[i]] > m) { m = K[i][voisin[i]]; a = i; } const b = voisin[a];
+  while (vifs.size > nb) { let m = -9, a = 0; for (const i of vifs) if (K[i][voisin[i]] > m) { m = K[i][voisin[i]]; a = i; } if (seul && m < .45) break; const b = voisin[a];
     const p = G[a].length, q = G[b].length; for (const k of vifs) if (k != a && k != b) K[a][k] = K[k][a] = (K[a][k] * p + K[b][k] * q) / (p + q); G[a].push(...G[b]); vifs.delete(b);
     if (vifs.size > 1) { chercher(a); for (const k of vifs) if (k != a) { if (voisin[k] == a || voisin[k] == b) chercher(k); else if (K[k][a] > K[k][voisin[k]]) voisin[k] = a; } } }
   let C = [...vifs].map(i => centre(G[i].map(k => base[k])));
+  if (seul) { const long = [...vifs].map(i => G[i].reduce((t, k) => t + base[k].b - base[k].a, 0)), min = Math.min(8, 3 + S.at(-1).b / 240), O = []; C.map((c, k) => k).sort((a, b) => long[b] - long[a]).forEach(k => { if (O.length && (long[k] < min || O.length > 14 || O.some(o => produit(o, C[k]) > .58))) return; O.push(C[k]); }); C = O; }
   for (let t = 0; t < 4; t++) { for (const s of S) s.v = C.reduce((m, c, k) => produit(c, s.e) > produit(C[m], s.e) ? k : m, 0); C = C.map((c, k) => { const L = S.filter(s => s.v == k); return L.length ? centre(L) : c; }); }
   const ordre = [...new Set(S.map(s => s.v))]; return S.map(s => { const N = C.map(c => produit(c, s.e)), m = N[s.v], autre = Math.max(-1, ...N.filter((x, k) => k != s.v)); return { a: s.a, b: s.b, v: ordre.indexOf(s.v), d: m < .3 || m - autre < .12, m, e: m - autre }; });
 }
