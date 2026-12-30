@@ -81,10 +81,11 @@ func ecart(a, b trame) float64 {
 }
 
 // Tenus cherche les voyelles tenues : des « euh » que le texte ne montre pas, et parfois une fin de mot qui traîne.
-func Tenus(pcm []int16, a, b, seuil float64) [][3]float64 {
+// Rend le début, la fin, la durée du cœur bien stable, puis le début et la fin de ce cœur.
+func Tenus(pcm []int16, a, b, seuil float64) [][5]float64 {
 	const pas, fen = 320, 640
 	i0, i1 := max(0, int(a*16000)), min(len(pcm)-fen, int(b*16000))
-	var out [][3]float64 // début, fin, durée du cœur bien stable
+	var out [][5]float64
 	var t []trame
 	for i := i0; i <= i1; i += pas {
 		t = append(t, analyser(pcm[i:i+fen], seuil))
@@ -105,7 +106,7 @@ func Tenus(pcm []int16, a, b, seuil float64) [][3]float64 {
 				f++
 			}
 			t0 := float64(i0) / 16000
-			out = append(out, [3]float64{t0 + float64(d)*0.02, t0 + float64(f)*0.02 + 0.02, float64(j-i)*0.02 + 0.02})
+			out = append(out, [5]float64{t0 + float64(d)*0.02, t0 + float64(f)*0.02 + 0.02, float64(j-i)*0.02 + 0.02, t0 + float64(i)*0.02, t0 + float64(j)*0.02 + 0.02})
 			j, fini = f, f
 		}
 		i = max(j, i+1)
@@ -128,7 +129,7 @@ func glisse(t []trame, j int) bool {
 
 // Bornes précise un « euh » situé à peu près par la relecture.
 func (n Niveaux) Bornes(a, b float64) (float64, float64) {
-	return n.creux(math.Max(0, a-0.05), a+0.25), n.creux(b-0.1, b+0.2)
+	return n.creux(math.Max(0, a-0.05), a+0.25), n.creux(b-0.15, b+0.05)
 }
 
 // CalerMots place les coupes entre les mots, et ajoute les « euh » trouvés dans le son. À lancer après Caler.
@@ -136,7 +137,7 @@ func (n Niveaux) Bornes(a, b float64) (float64, float64) {
 func (n Niveaux) CalerMots(ph []Phrase, de int, pcm []int16) {
 	type trou struct {
 		p, k int // le son tenu se place avant le mot k de la phrase p
-		s    [3]float64
+		s    [5]float64
 	}
 	var tr []trou
 	for i := de; i < len(ph); i++ {
@@ -157,6 +158,17 @@ func (n Niveaux) CalerMots(ph []Phrase, de int, pcm []int16) {
 			k := 0
 			for k < len(p.Mots) && p.Mots[k].Debut < s[0]-0.12 {
 				k++
+			}
+			// Le timbre peut glisser jusque dans le mot suivant (« euh au niveau ») : on s'arrête où le texte place ce mot.
+			q := k
+			for q < len(p.Mots) && p.Mots[q].Debut < s[3]+0.06 {
+				q++
+			}
+			if q < len(p.Mots) {
+				s[1] = math.Min(s[1], math.Max(s[4], p.Mots[q].Debut-0.08))
+			}
+			if q > k { // un mot commence déjà pendant l'« euh » : on ne dépasse pas la partie bien stable
+				s[1] = math.Min(s[1], s[4])
 			}
 			// Dans un vrai blanc du texte, un son plus court suffit.
 			trouDuTexte := k == 0 || (k < len(p.Mots) && p.Mots[k].Debut-p.Mots[k-1].Fin > 0.2 && s[0] > p.Mots[k-1].Fin-0.06)
@@ -214,7 +226,7 @@ func (n Niveaux) CalerMots(ph []Phrase, de int, pcm []int16) {
 		if bas(x.s[0]-0.14, x.s[0]+0.02) || bas(x.s[1]-0.02, x.s[1]+0.14) {
 			sorte = 2
 		}
-		e := Mot{"euh", n.creux(x.s[0]-0.1, x.s[0]+0.02), n.creux(x.s[1]-0.02, x.s[1]+0.1), 1, sorte, false}
+		e := Mot{"euh", n.creux(x.s[0]-0.1, x.s[0]+0.02), n.creux(x.s[1]-0.02, x.s[1]+0.05), 1, sorte, false}
 		if k > 0 {
 			e.Debut = math.Max(e.Debut, q.Mots[k-1].Debut+0.05)
 			q.Mots[k-1].Fin = math.Min(q.Mots[k-1].Fin, e.Debut)
