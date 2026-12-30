@@ -23,6 +23,7 @@ type Mot struct {
 	Fin   float64 `json:"b"`
 	Sur   float64 `json:"s"`           // confiance du moteur, de 0 à 1
 	Euh   int     `json:"h,omitempty"` // 1 : « euh » écrit, 2 : son tenu isolé, absent du texte ; 3 : son tenu collé à un mot
+	Lex   bool    `json:"x,omitempty"` // nom rétabli par le lexique de REM
 }
 
 type Phrase struct {
@@ -60,7 +61,7 @@ func Mots(tokens []string, temps, surs []float64, fin float64) []Mot {
 		nouveau := strings.HasPrefix(t, " ") || strings.HasPrefix(t, "▁")
 		t = strings.TrimLeft(t, " ▁")
 		if nouveau || len(out) == 0 {
-			out = append(out, Mot{t, temps[i], f, sur, 0})
+			out = append(out, Mot{t, temps[i], f, sur, 0, false})
 			continue
 		}
 		d := &out[len(out)-1]
@@ -214,7 +215,7 @@ func Lexique(mots []Mot) []Mot {
 					for _, m := range mots[i : i+n] {
 						sur = math.Min(sur, m.Sur)
 					}
-					out = append(out, Mot{av + pre + nv + ap, mots[i].Debut, mots[i+n-1].Fin, sur, 0})
+					out = append(out, Mot{av + pre + nv + ap, mots[i].Debut, mots[i+n-1].Fin, sur, 0, true})
 					i += n
 					fait = true
 					break

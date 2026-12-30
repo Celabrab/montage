@@ -185,7 +185,7 @@ func (n Niveaux) CalerMots(ph []Phrase, de int, pcm []int16) {
 		if bas(x.s[0]-0.14, x.s[0]+0.02) || bas(x.s[1]-0.02, x.s[1]+0.14) {
 			sorte = 2
 		}
-		e := Mot{"euh", n.creux(x.s[0]-0.1, x.s[0]+0.02), n.creux(x.s[1]-0.02, x.s[1]+0.1), 1, sorte}
+		e := Mot{"euh", n.creux(x.s[0]-0.1, x.s[0]+0.02), n.creux(x.s[1]-0.02, x.s[1]+0.1), 1, sorte, false}
 		if k > 0 {
 			e.Debut = math.Max(e.Debut, q.Mots[k-1].Debut+0.05)
 			q.Mots[k-1].Fin = math.Min(q.Mots[k-1].Fin, e.Debut)

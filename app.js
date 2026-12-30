@@ -1,12 +1,13 @@
-import { enMots, jetons, norme } from './accord.js?v=12';
-import { creerTable } from './table.js?v=12';
+import { enMots, jetons, norme } from './accord.js?v=13';
+import { voter } from './vote.js?v=13';
+import { creerTable } from './table.js?v=13';
 // REM Montage, version navigateur. Tout se passe sur l'appareil : aucun son n'est envoyé.
 const $ = i => document.getElementById(i), SR = 48000;
 const TEL = /iPhone|iPad|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
 const memo = { lire: k => { try { return sessionStorage.getItem(k); } catch { return null; } }, ecrire: (k, v) => { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch {} } };
 
 // L'ancien moteur (670 Mo) ne sert plus : on rend la place.
-try { caches.open('rem-modele-1').then(async c => { for (const r of await c.keys()) if (!r.url.includes('/leger/')) c.delete(r); }).catch(() => {}); } catch {}
+try { caches.open('rem-modele-1').then(async c => { for (const r of await c.keys()) if (!/\/(leger|relecture)\//.test(r.url)) c.delete(r); }).catch(() => {}); } catch {}
 
 // Service de fond : page utilisable sans Internet, et transcription plus rapide.
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').then(async () => {
@@ -23,7 +24,7 @@ function fil(url) {
     fermer() { w && w.terminate(); w = null; for (const p of attente.values()) p[1](Error('annulé')); attente.clear(); } };
   return o;
 }
-const son = fil('son.js?v=12'), CPU = navigator.hardwareConcurrency || 1, FORT = !TEL && (navigator.deviceMemory || 8) >= 4;
+const son = fil('son.js?v=13'), CPU = navigator.hardwareConcurrency || 1, FORT = !TEL && (navigator.deviceMemory || 8) >= 4;
 // Transcription : un seul moteur, qui ne connaît que le français. Sur ordinateur, plusieurs exemplaires se partagent le son.
 let oreilles = [], chaud = null; const lacher = () => { oreilles.forEach(o => o.fermer()); oreilles = []; chaud = null; };
 const AVANT = 10; // secondes relues avant chaque part, pour que le moteur soit déjà lancé
@@ -31,7 +32,7 @@ const NB = !FORT ? 1 : Math.max(1, CPU > 4 ? Math.min((navigator.deviceMemory ||
 // Le moteur démarre pendant que la page lit le son : une attente de moins.
 function chauffer(ouverture) {
   lacher(); const fils = NB == 1 && crossOriginIsolated ? Math.max(1, Math.min(4, CPU > 4 ? CPU >> 1 : CPU)) : 1, m = { type: 'ouvrir', fils, reserve: !TEL };
-  oreilles = Array.from({ length: NB }, () => fil('leger.js?v=12')); oreilles[0].suivi = ouverture;
+  oreilles = Array.from({ length: NB }, () => fil('leger.js?v=13')); oreilles[0].suivi = ouverture;
   const un = oreilles[0].demander(m), prets = oreilles.map((o, k) => k ? un.then(() => o.demander(m)) : un); prets.forEach(p => p.catch(() => {})); return chaud = { eq: oreilles, prets };
 }
 // Des parts courtes au début, pour montrer du texte vite, puis des parts plus longues.
@@ -51,12 +52,12 @@ async function transcrire({ eq, prets }, x, parts, duree, lecture, arrive) {
   await Promise.all(eq.map(async (o, k) => { let q;
     try { await prets[k]; while (q = file.shift()) await lire(o, q); } catch (e) { panne = e; if (q) { q.fait = 0; file.unshift(q); } } o.fermer(); }));
   if (M.includes(null)) { // un exemplaire a manqué de mémoire : on finit avec un seul
-    if (panne?.message == 'annulé' || eq.length == 1) throw panne; const o = fil('leger.js?v=12'); oreilles = [o]; await o.demander({ type: 'ouvrir', fils: 1 });
+    if (panne?.message == 'annulé' || eq.length == 1) throw panne; const o = fil('leger.js?v=13'); oreilles = [o]; await o.demander({ type: 'ouvrir', fils: 1 });
     for (const q of parts) if (!M[parts.indexOf(q)]) await lire(o, q);
   }
   lacher();
 }
-const son_ = async (m, t) => (await son.demander(m, t)).r, atelier = fil('son.js?v=12'); // un second fil pour les longs calculs : la recherche ne les attend pas
+const son_ = async (m, t) => (await son.demander(m, t)).r, atelier = fil('son.js?v=13'); // un second fil pour les longs calculs : la recherche ne les attend pas
 
 let S = null, P = [], props = [], sel = new Set(), coupes = new Set(), mont = null, mode = 'apres', tour = 0, charge, travail = 0, urls = {};
 const mmss = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -68,7 +69,7 @@ const avance = (t, p, note) => { $('t-titre').textContent = t; $('t-barre').styl
 const voie = () => document.querySelector('[name=voie]:checked').value;
 
 // ---------- accueil ----------
-$('n-texte').textContent = `La première fois, la page télécharge 70 Mo. Ensuite, elle s'en souvient et marche même sans Internet.`;
+$('n-texte').textContent = `La première fois, la page télécharge 70 Mo. Ensuite, elle s'en souvient et marche même sans Internet.${FORT ? ' Pour relire le texte pendant que tu travailles, elle télécharge aussi 270 Mo, une seule fois.' : ''}`;
 document.querySelector('[name=voie][value=texte]').checked = true;
 if (memo.lire('transcription')) { memo.ecrire('transcription', null); document.querySelector('[name=voie][value=main]').checked = true; msg("La page s'est fermée pendant la transcription, sans doute faute de mémoire. Choisis ton passage à la main.", 12000); }
 $('depot').onclick = () => $('fichier').click();
@@ -76,7 +77,7 @@ $('depot').onkeydown = e => { if (e.key == 'Enter' || e.key == ' ') { e.preventD
 $('fichier').onchange = e => { const f = e.target.files[0]; importer(f); e.target.value = ''; };
 addEventListener('dragover', e => { e.preventDefault(); $('depot').classList.add('sur'); }); addEventListener('dragleave', () => $('depot').classList.remove('sur'));
 addEventListener('drop', e => { e.preventDefault(); $('depot').classList.remove('sur'); if ($('v-accueil').classList.contains('on')) importer(e.dataTransfer.files[0]); });
-function accueil() { travail++; lacher(); table.oublier(); couper(); $('lecteur').pause(); memo.ecrire('transcription', null); S = null; mont = null; for (const k in urls) URL.revokeObjectURL(urls[k]); urls = {}; $('nom').textContent = ''; $('autre').style.display = 'none'; vue('v-accueil'); }
+function accueil() { travail++; lacher(); cesser(); table.oublier(); couper(); $('lecteur').pause(); memo.ecrire('transcription', null); S = null; mont = null; $('ecrit').hidden = true; for (const k in urls) URL.revokeObjectURL(urls[k]); urls = {}; $('nom').textContent = ''; $('autre').style.display = 'none'; vue('v-accueil'); }
 $('autre').onclick = accueil; $('b-reprendre').onclick = accueil; $('b-annuler').onclick = accueil;
 function echec(e) { if (e.message == 'annulé') return; vue('v-erreur'); $('e-txt').textContent = e.message; }
 
@@ -98,12 +99,13 @@ async function importer(f) {
     let buf; try { buf = await new OfflineAudioContext(1, 1, SR).decodeAudioData(await f.arrayBuffer()); } catch { throw Error('Ce fichier ne contient pas de son lisible ici. Essaie avec un MP3, un WAV ou le fichier du téléphone (M4A).'); }
     stop(); if (buf.duration < 1) throw Error("Ce son est vide ou dure moins d'une seconde.");
     const max = TEL ? 20 : 120; if (buf.duration > max * 60) throw Error(`Ce son dure plus de ${max} minutes : c'est trop pour ${TEL ? 'un téléphone' : 'la page'}. Coupe-le d'abord en deux.`);
-    s = { nom: f.name.replace(/\.[^.]+$/, ''), duree: buf.duration, texte, nets: new Map(), phrases: [], fini: !texte, corr: [] };
+    cesser(); s = { nom: f.name.replace(/\.[^.]+$/, ''), duree: buf.duration, texte, nets: new Map(), phrases: [], fini: !texte, corr: [] };
     const x16 = await convertir(buf, 16000); stop();
     // Sur ordinateur, le son de travail se prépare pendant que la transcription commence.
     const travailSon = convertir(buf, SR).then(x => { s.brut = x; s.duree = x.length / SR; }); travailSon.catch(() => {}); buf = null; if (TEL || !texte) await travailSon; stop();
     const morceaux = await son_({ type: 'ecouter', pcm: Int16Array.from(x16, v => Math.max(-1, Math.min(1, v)) * 32767), texte }); stop();
     const montrer = async () => { await travailSon; stop(); urls.brut = URL.createObjectURL(wavMono(s.brut)); S = s; ouvrir(); };
+    if (texte && FORT) s.x16 = x16;
     if (!texte) return await montrer();
     memo.ecrire('transcription', '1'); try { navigator.storage?.persist?.(); } catch {}
     let t0 = 0, suite = Promise.resolve(); const reste = p => { const r = (performance.now() - t0) / 1000 / p * (1 - p); return r > 75 ? `encore ${Math.ceil(r / 60)} minutes environ` : 'encore une minute au plus'; };
@@ -116,15 +118,44 @@ async function importer(f) {
     if (s && S == s && s.phrases.length) { s.fini = true; s.arret = true; arriver(s.phrases.length); } else echec(e); }
 }
 // La page de travail est déjà ouverte : le texte s'allonge pendant que la personne travaille.
-function ecrit(p, r) { if (S.fini) return; $('ecrit').hidden = false; $('ecrit-t').textContent = `J'écris la suite : ${Math.round(p * 100)} %, ${r}. Tu peux déjà lire, écouter et couper.`; $('ecrit-b').style.width = Math.max(2, p * 100) + '%'; }
+function ecrit(p, r) { if (S.fini) return; $('ecrit').hidden = false; $('ecrit-t').textContent = `J'écris la suite : ${Math.round(p * 100)} %, ${r}. Tu peux déjà lire, écouter et couper.`; $('ecrit').classList.remove('fin'); $('ecrit-b').style.width = Math.max(2, p * 100) + '%'; }
 function arriver(n) {
   for (let i = n; i < P.length; i++) for (const m of P[i].mots) for (const [avant, t] of S.corr) if (m.t && nu(m.t) == nu(avant)) { m.t = m.t.replace(nu(avant), () => nu(t)); m.ok = 1; }
   afficher(n); if (S.garde) garderSelon(S.garde, n); if (S.tab) table.ecrire(motsTable()); compter(); if (S.garde && !S.tab && P.length > n) maj();
   if (S.fini) finir();
 }
 function finir() {
-  $('atelier').classList.add('fini');   $('ecrit').hidden = !S.arret; if (S.arret) $('ecrit-t').textContent = `La transcription s'est arrêtée à ${mmss(P.at(-1).fin)}, sans doute faute de mémoire. Le texte déjà écrit est gardé.`;
+  $('atelier').classList.add('fini'); barre(S.arret ? `La transcription s'est arrêtée à ${mmss(P.at(-1).fin)}, sans doute faute de mémoire. Le texte déjà écrit est gardé.` : "Toute l'interview est écrite.");
   $('b-copier').disabled = $('b-txt').disabled = $('b-toutgarder').disabled = false; essai(chercher)(!S.tab && !sel.size && histo.length < 2 && !$('angle').value.trim());
+  if (FORT && !S.arret && S.x16) { const s = S; relecture(s).catch(() => { if (S == s) barre("Toute l'interview est écrite."); }).finally(() => { if (S == s) { cesser(); $('atelier').classList.add('relu'); } }); }
+}
+function barre(t) { $('ecrit').hidden = false; $('ecrit').classList.add('fin'); $('ecrit-t').textContent = t; $('ecrit-b').style.width = '100%'; }
+
+// ---------- seconde lecture, discrète ----------
+// Deux autres moteurs relisent l'interview pendant que la personne travaille. Un mot change si les deux sont d'accord contre le premier.
+let lecteurs = []; const cesser = () => { lecteurs.forEach(l => l.fermer()); lecteurs = []; };
+async function relecture(s) {
+  const la = () => S == s, x = s.x16; s.x16 = null; if (navigator.connection?.saveData) return;
+  const G = []; let g = null; P.forEach((p, i) => { if (!g || p.fin - P[g[0]].debut > 24) G.push(g = []); g.push(i); });
+  const doute = L => L.reduce((n, i) => n + P[i].mots.filter(m => !m.h && !m.ok && m.s < DOUTE).length, 0); G.sort((a, b) => doute(b) - doute(a)); // les passages les plus douteux d'abord
+  lecteurs = [fil('relire.js?v=13'), fil('relire.js?v=13')]; const [A, B] = lecteurs, dire = p => { if (la()) { barre(`Toute l'interview est écrite. Je relis les mots douteux sans te gêner : ${Math.round(p * 100)} %.`); $('ecrit-b').style.width = Math.max(1, p * 100) + '%'; } }; dire(0);
+  await Promise.all([A.demander({ type: 'ouvrir', moteur: 'linto' }), B.demander({ type: 'ouvrir', moteur: 'nvidia' })]); let n = 0, corriges = 0;
+  for (const L of G) { while (enCours && la()) await enCours.catch(() => {}); if (!la()) return;
+    const a = Math.max(0, P[L[0]].debut - .3), b = P[L.at(-1)].fin + .4, y = x.slice(Math.round(a * 16000), Math.round(b * 16000)), z = y.slice();
+    const [ta, tb] = await Promise.all([A.demander({ type: 'lire', pcm: y }, [y.buffer]), B.demander({ type: 'lire', pcm: z }, [z.buffer])]); if (!la()) return;
+    const C = L.flatMap(i => P[i].mots.map((m, k) => ({ m, i, k, avant: m.t })).filter(c => c.m.t && !c.m.h)), W = C.map((c, q) => ({ t: c.m.t, s: c.m.s, fixe: !!(c.m.ok || c.m.x), debut: !q || /[.?!…]$/.test(C[q - 1].m.t) })), R = voter(W, ta.t, tb.t);
+    const N = R.map((r, q) => r?.change && r.t ? q : -1).filter(q => q >= 0); if (N.length) (await son_({ type: 'lexique', mots: N.map(q => R[q].t) })).forEach((t, k) => { R[N[k]].t = t; });
+    while (la() && !getSelection().isCollapsed && $('texte').contains(getSelection().anchorNode)) await new Promise(r => setTimeout(r, 400)); if (!la()) return; // on ne touche pas au texte pendant une sélection
+    corriges += reporter(C, R); dire(++n / G.length); }
+  if (S.tab) table.ecrire(motsTable()); if (!S.tab && !relit) lister(); barre(corriges ? `Toute l'interview est écrite et relue : ${corriges} ${corriges > 1 ? 'mots corrigés' : 'mot corrigé'}. ${liste('doute').length} restent à vérifier.` : "Toute l'interview est écrite et relue.");
+}
+function reporter(C, R) {
+  const phrases = new Set(); let n = 0;
+  C.forEach(({ m, i, k, avant }, q) => { const r = R[q], c = i + ':' + k; if (!r || m.ok || m.t !== avant || ouverte == c) return; const s = m.s; m.s = r.sur || s >= .95 ? 1 : Math.min(s, .5); // aucun autre moteur n'est d'accord : mot à vérifier if (s < DOUTE != m.s < DOUTE) phrases.add(i);
+    if (!r.change) return; phrases.add(i); n++; m.t = r.t; if (r.t) { m.av = avant; return; }
+    const M = P[i].mots; let v = k - 1; while (v >= 0 && !M[v].t) v--; if (v >= 0 && coupes.has(i + ':' + v) == coupes.has(c)) { M[v].b = Math.max(M[v].b, m.b); m.a = m.b; } }); // le son d'un mot retiré du texte revient au mot d'avant
+  for (const i of phrases) { const e = document.querySelector(`.ph[data-i="${i}"]`), T = new Set([...e.querySelectorAll('.trouve')].map(w => w.dataset.w)); ecrire(e, i); for (const w of e.children) { if (T.has(w.dataset.w)) w.classList.add('trouve'); if (w.dataset.w == ouverte) w.classList.add('la'); } }
+  if (phrases.size) compter(); return n;
 }
 
 // ---------- écoute ----------
@@ -142,7 +173,7 @@ function ouvrir() {
   vue('atelier'); $('atelier').classList.toggle('fini', S.fini); couper(); brut.src = urls.brut; $('nom').textContent = S.nom; place = 0; $('o-texte').classList.add('on'); $('o-table').classList.remove('on'); $('autre').style.display = ''; $('angle').value = ''; $('props').textContent = ''; $('n-props').hidden = $('b-autres').hidden = true; $('texte').textContent = ''; props = []; reserve = []; P = S.phrases || []; sel = new Set(); coupes = new Set(); mont = null;
   S.tab = false; $('ecrit').hidden = true; histo = []; suivants = []; table.oublier(); $('onglets').hidden = !S.texte; $('p-texte').hidden = !S.texte; $('p-main').hidden = S.texte; $('gauche').scrollTop = 0; scrollTo(0, 0);
   if (!S.texte) { S.tab = true; table.ouvrir(S.brut, [[0, S.duree]], []); maj(); return; }
-  dernierPara = null; $('b-copier').disabled = $('b-txt').disabled = $('b-toutgarder').disabled = !S.fini; $('ecrit').hidden = S.fini; afficher(0); relire(false); S.fini ? finir() : (maj(), essai(chercher)());
+  dernierPara = null; $('b-copier').disabled = $('b-txt').disabled = $('b-toutgarder').disabled = !S.fini; $('ecrit').hidden = false; $('atelier').classList.remove('relu'); afficher(0); relire(false); S.fini ? finir() : (maj(), essai(chercher)());
 }
 let dernierPara = null;
 function afficher(n) {
@@ -187,7 +218,7 @@ async function chercher(prem) {
   else { L = await son_({ type: 'proposer', duree, angle: q, nb: 60 }); if (q) { const T = L.filter(x => /ton sujet/.test(x.raisons || '')); if (T.length) { L = T; note = `Je ne trouve pas « ${q} » mot pour mot. Ces passages en parlent.`; } else { L = etaler(L); note = `Je ne trouve pas « ${q} » dans le texte. Essaie un seul mot, ou choisis parmi ces passages.`; } } else L = etaler(L); }
   if (!S.fini) note += " L'interview n'est pas encore écrite en entier.";
   $('n-props').textContent = note; $('n-props').hidden = !note; props = L.slice(0, 3); reserve = L.slice(3);
-  if (prem === true && props[0] && !sel.size) { sel = new Set(props[0].phrases); S.auto = cliche(); histo = []; } lister(); if (prem !== false) maj();
+  if (prem === true && props[0] && !sel.size && !S.tab) { sel = new Set(props[0].phrases); S.auto = cliche(); histo = []; } lister(); if (prem !== false) maj();
 }
 const dedans = q => q.phrases.every(i => sel.has(i));
 function prendre(q, seul) { if (seul) { sel.clear(); coupes.clear(); } q.phrases.forEach(i => { sel.add(i); cles(i).forEach(c => coupes.delete(c)); }); maj(); if (TEL) $('droite').scrollIntoView({ block: 'start', behavior: 'smooth' }); else msg(seul ? 'Passage choisi. Il est en jaune dans le texte.' : 'Passage ajouté. Il est en jaune dans le texte.'); }
@@ -254,7 +285,7 @@ async function tranches(besoin, continuer, fait) {
   const s = S, file = besoin.filter(k => !s.nets.has(k)); for (const k of besoin) if (s.nets.has(k)) { const v = s.nets.get(k); s.nets.delete(k); s.nets.set(k, v); }
   if (file.length) {
     module ??= fetch(new URL('df_bg.wasm', import.meta.url)).then(r => { if (!r.ok) throw Error('Le filtre de bruit ne se charge pas.'); return r.arrayBuffer(); }).then(b => WebAssembly.compile(b)); let m; try { m = await module; } catch (e) { module = null; throw e; }
-    filtres ??= Array.from({ length: TEL ? 2 : Math.max(1, Math.min(6, CPU - 1)) }, () => fil('filtre.js?v=12')); const total = file.length; let n = 0; fait(0);
+    filtres ??= Array.from({ length: TEL ? 2 : Math.max(1, Math.min(6, CPU - 1)) }, () => fil('filtre.js?v=13')); const total = file.length; let n = 0; fait(0);
     await Promise.all(filtres.map(async f => { while (file.length && continuer()) { const k = file.shift(), i = k * TR, d = Math.max(0, i - 2 * SR), x = s.brut.slice(d, Math.min(s.brut.length, i + TR + JOINT)); const { r } = await f.demander({ x, module: f.pret ? undefined : m }, [x.buffer]); f.pret = true; s.nets.set(k, r.slice(i - d)); fait(++n / total); } }));
   }
   const max = besoin.length + (TEL ? 6 : 40); for (const k of s.nets.keys()) { if (s.nets.size <= max) break; if (!besoin.includes(k)) s.nets.delete(k); }
@@ -293,7 +324,7 @@ const NOMBRE = /\d|^(onze|douze|treize|quatorze|quinze|seize|vingt|trente|quaran
 let relit = false, file = [], ouverte = null;
 const mot = c => { const [i, k] = c.split(':'); return P[i].mots[k]; };
 function nature(i, k) { const m = P[i].mots[k], t = nu(m.t); if (m.h || m.ok) return ''; if (m.s < DOUTE) return 'doute'; if (NOMBRE.test(t)) return 'nom'; const v = P[i].mots[k - 1]; return k && v && !/[.?!…]$/.test(v.t) && /^([ldnmsjc]'|qu')?\p{Lu}/u.test(t) && t.length > 1 ? 'nom' : ''; }
-function ecrire(s, i) { s.textContent = ''; P[i].mots.forEach((m, k) => { if (!m.t) return; const w = document.createElement('span'), n = nature(i, k); w.className = 'w' + (n ? ' ' + n : '') + (m.h ? ' e' : '') + (m.h > 1 ? ' e2' : '') + (coupes.has(i + ':' + k) ? ' x' : ''); w.dataset.w = i + ':' + k; w.textContent = m.h > 1 ? 'euh' : espace(m.t); if (s.firstChild) s.append(' '); s.append(w); }); P[i].texte = P[i].mots.filter(m => m.h != 2 && m.h != 3 && m.t).map(m => m.t.replace(/([^\s])([?!])/g, '$1 $2')).join(' '); }
+function ecrire(s, i) { s.textContent = ''; P[i].mots.forEach((m, k) => { if (!m.t) return; const w = document.createElement('span'), n = nature(i, k); w.className = 'w' + (n ? ' ' + n : '') + (m.h ? ' e' : '') + (m.h > 1 ? ' e2' : '') + (coupes.has(i + ':' + k) ? ' x' : ''); w.dataset.w = i + ':' + k; w.textContent = m.h > 1 ? 'euh' : espace(m.t); if (m.av) w.title = `Corrigé à la relecture. Avant : ${m.av}`; if (s.firstChild) s.append(' '); s.append(w); }); P[i].texte = P[i].mots.filter(m => m.h != 2 && m.h != 3 && m.t).map(m => m.t.replace(/([^\s])([?!])/g, '$1 $2')).join(' '); }
 const liste = n => { const vus = new Set(), o = []; P.forEach((p, i) => p.mots.forEach((m, k) => { if (nature(i, k) != n) return; const c = nu(m.t).toLowerCase(); if (n == 'nom' && vus.has(c)) return; vus.add(c); o.push(i + ':' + k); })); return o; };
 function relire(oui) {
   relit = oui; $('texte').classList.toggle('relit', oui); $('b-choisir').classList.toggle('on', !oui); $('b-corriger').classList.toggle('on', oui); $('n-choisir').hidden = $('euhs').hidden = oui; if (!oui && S?.texte) retouche(); getSelection().removeAllRanges(); $('texte').classList.toggle('monte', !oui); $('n-corriger').hidden = !oui; if (!oui) fermerFiche(); compter();

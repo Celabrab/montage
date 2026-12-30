@@ -103,6 +103,13 @@ func main() {
 		}
 		return texte(phrases[d0:])
 	})
+	// lexique(mot) : rétablit un nom de commune après une correction.
+	fn("lexique", func(a []js.Value) any {
+		if r := moteur.Lexique([]moteur.Mot{{Texte: a[0].String()}}); len(r) == 1 {
+			return r[0].Texte
+		}
+		return a[0].String()
+	})
 	fn("proposer", func(a []js.Value) any {
 		return texte(moteur.Proposer(phrases, a[0].Float(), a[1].String(), a[2].Int()))
 	})

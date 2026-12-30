@@ -19,6 +19,7 @@ onmessage = async ({ data: m }) => { try {
   if (m.type === 'ecouter') r = JSON.parse(M.ecouter(m.pcm, !!m.texte));
   else if (m.type === 'caler') r = M.caler(m.t);
   else if (m.type === 'phrases') r = JSON.parse(M.phrases(JSON.stringify(m.morceaux), m.fin !== false));
+  else if (m.type === 'lexique') r = m.mots.map(t => M.lexique(t));
   else if (m.type === 'proposer') r = JSON.parse(M.proposer(m.duree, m.angle, m.nb || 3)) || [];
   else if (m.type === 'autour') r = JSON.parse(M.autour(m.duree, m.a, m.b)) || [];
   else if (m.type === 'monter') { const o = M.monter(m.bruts, m.nets, JSON.stringify(m.reglages)); r = { avant: wav(o.avant), apres: wav(o.apres), pcm: o.apres, lufs: o.lufs, duree: o.apres.length / 48000 }; }
