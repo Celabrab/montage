@@ -1,6 +1,6 @@
-import { LIEUX } from './lieux.js?v=20';
-import { EXPRESSIONS } from './expressions.js?v=20';
-import { ELUS } from './elus.js?v=20';
+import { LIEUX } from './lieux.js?v=21';
+import { EXPRESSIONS } from './expressions.js?v=21';
+import { ELUS } from './elus.js?v=21';
 // Dictionnaire français tenu dans 460 Ko (filtre de Bloom : il peut croire connaître un mot sur cent qui n'existe pas, jamais l'inverse).
 let B = null; export const dico = fetch(new URL('dico.bin', import.meta.url)).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => { B = new Uint8Array(b); }).catch(() => {});
 const h = (w, x) => { for (let i = 0; i < w.length; i++) x = Math.imul(x ^ w.charCodeAt(i), 16777619) >>> 0; return (x ^ x >>> 15) >>> 0; };
@@ -15,11 +15,11 @@ export function inconnu(t) {
 
 // ---------- lieux mal entendus ----------
 const REGLES = [[/œu|oeu/g, 'E'], [/eau|au/g, 'o'], [/ph/g, 'f'], [/qu/g, 'k'], [/ch/g, 'S'], [/gn/g, 'N'], [/ill(?=[aeiou])/g, 'Y'], [/c(?=[eéèêiîy])/g, 's'], [/ç/g, 's'], [/c/g, 'k'], [/g(?=[eéèêiîy])/g, 'j'], [/gu(?=[eéèêi])/g, 'g'], [/ain|ein|in(?![aeiouy])/g, 'I'], [/an|am(?=[bp])|en(?![aeiouyn])/g, 'A'], [/on(?![aeiouyn])/g, 'O'], [/ou/g, 'U'], [/ai|ei|ey(?![aeiou])|[èêëé]/g, 'è'], [/[àâ]/g, 'a'], [/[îïy]/g, 'i'], [/ô/g, 'o'], [/[ûùü]/g, 'u'], [/h/g, ''], [/z/g, 's'], [/(.)\1/g, '$1'], [/(?<=.{2})e?s?$/, ''], [/(?<=.{2})[tdpx]$/, '']];
-const son = t => REGLES.reduce((w, [a, b]) => w.replace(a, b), t.toLowerCase().replace(/^saint(e?)[\s-]/, 'st$1').replace(/[\s'’-]/g, ''));
+export const son = t => REGLES.reduce((w, [a, b]) => w.replace(a, b), t.toLowerCase().replace(/^saint(e?)[\s-]/, 'st$1').replace(/[\s'’-]/g, ''));
 const CARTE = LIEUX.map(l => [l, son(l)]), NOMS = new Set(LIEUX.flatMap(l => [l.toLowerCase(), ...l.toLowerCase().split('-')]));
 // Deux sons voisins comptent pour une demi-faute.
 const PROCHES = ['aèeéEI', 'oOuUA', 'bpv', 'dt', 'gk', 'fv', 'szSj', 'mnN', 'lr']; const cout = (x, y) => x == y ? 0 : PROCHES.some(p => p.includes(x) && p.includes(y)) ? .6 : 1;
-function ecartDoux(a, b) { let d = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const e = [i]; for (let j = 1; j <= b.length; j++) e[j] = Math.min(d[j] + 1, e[j - 1] + 1, d[j - 1] + cout(a[i - 1], b[j - 1])); d = e; } return d[b.length]; }
+export function ecartDoux(a, b) { let d = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const e = [i]; for (let j = 1; j <= b.length; j++) e[j] = Math.min(d[j] + 1, e[j - 1] + 1, d[j - 1] + cout(a[i - 1], b[j - 1])); d = e; } return d[b.length]; }
 function ecart(a, b) { let d = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const e = [i]; for (let j = 1; j <= b.length; j++) e[j] = Math.min(d[j] + 1, e[j - 1] + 1, d[j - 1] + (a[i - 1] != b[j - 1])); d = e; } return d[b.length]; }
 /** Lieux qui sonnent comme ce mot, s'il n'existe pas en français. sûr : le son est exactement le même. */
 export function lieux(t) {
@@ -50,8 +50,9 @@ export function elus(t, avant, avant2) {
 // ---------- corrections apprises ----------
 // Gardées dans le navigateur de la personne : rien n'est envoyé. mot entendu → [mot corrigé, nombre de sons où elle l'a corrigé].
 const CLE = 'rem-appris'; let APPRIS = {}; try { APPRIS = JSON.parse(localStorage.getItem(CLE)) || {}; } catch {}
+export const francais = t => !B || dedans(t.toLowerCase().replace(/œ/g, 'oe'));
 const garder = () => { try { localStorage.setItem(CLE, JSON.stringify(APPRIS)); } catch {} };
-const net = t => t.replace(/’/g, "'").replace(/^[«"(]+|[.,;:!?…»")]+$/g, ''), a = k => Object.prototype.hasOwnProperty.call(APPRIS, k);
+export const net = t => t.replace(/’/g, "'").replace(/^[«"(]+|[.,;:!?…»")]+$/g, ''), a = k => Object.prototype.hasOwnProperty.call(APPRIS, k);
 export const nbAppris = () => Object.keys(APPRIS).length, oublier = () => { APPRIS = {}; garder(); };
 /** Retient une correction. Revenir au mot entendu l'efface. */
 export function apprendre(entendu, corrige, nouveauSon) {
@@ -85,7 +86,7 @@ export const commun = (async () => {
 })().catch(() => {});
 
 // ---------- expressions mal entendues ----------
-const colle = s => s.toLowerCase().split(/[\s-]+/).filter(Boolean).join(''), DITS = EXPRESSIONS.split('|').map(e => ({ e, k: son(colle(e)), n: e.split(/\s+/).length })).filter(x => x.k.length > 6), JUSTES = new Set(DITS.map(d => d.k));
+export const colle = s => s.toLowerCase().split(/[\s-]+/).filter(Boolean).join(''), DITS = EXPRESSIONS.split('|').map(e => ({ e, k: son(colle(e)), n: e.split(/\s+/).length })).filter(x => x.k.length > 6), JUSTES = new Set(DITS.map(d => d.k));
 /** L : [{t, s : confiance, fixe}]. Rend les groupes de mots qui sonnent presque comme une expression connue, si l'un d'eux est douteux : [{i, n, t}]. */
 export function tournures(L) {
   const O = []; if (!B) return O;
