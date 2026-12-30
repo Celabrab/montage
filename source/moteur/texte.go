@@ -321,7 +321,7 @@ func Paragraphes(out []Phrase) {
 		} else {
 			pr := out[i-1]
 			silence := p.Debut - pr.Fin
-			if silence > 1.2 || strings.HasSuffix(pr.Texte, "?") || (strings.HasSuffix(p.Texte, "?") && longueur > 120) || (longueur > 450 && silence > 0.4) || longueur > 800 {
+			if silence > 1.2 || strings.HasSuffix(pr.Texte, "?") || (strings.HasSuffix(p.Texte, "?") && longueur > 120) || (longueur > 260 && silence > 0.35) || longueur > 420 {
 				p.Para = true
 			}
 		}

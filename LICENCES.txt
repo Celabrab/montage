@@ -13,3 +13,4 @@ REM Montage utilise ces composants libres :
   https://github.com/Rikorose/DeepFilterNet
 - LAME, licence LGPL, paquet wasm-media-encoders (MIT). https://lame.sourceforge.io
 - Go, licence BSD. https://go.dev
+- CAM++, reconnaissance des voix, projet 3D-Speaker (Alibaba), licence Apache 2.0, fichier publié par sherpa-onnx. https://github.com/modelscope/3D-Speaker

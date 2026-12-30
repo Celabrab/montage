@@ -197,3 +197,4 @@ prêt territorial => pôle territorial
 près territorial => pôle territorial
 pôle territorial s'est connu => pôle territorial c'est connu
 prêt territorial s'est connu => pôle territorial c'est connu
+l'angon => Langon
