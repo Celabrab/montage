@@ -520,7 +520,7 @@ $('o-texte').onclick = () => basculer(false); $('o-table').onclick = () => bascu
 function maj() {
   document.querySelectorAll('.ph').forEach(s => s.classList.toggle('on', sel.has(+s.dataset.i)));
   etats(); onglets(); $('b-voir').hidden = S.tab || etape != 1 || !sel.size;
-  const E = extraits(), t = E.reduce((n, [a, b]) => n + b - a, 0); $('resume').textContent = !E.length ? 'Rien n\'est choisi pour l\'instant.' : (n => n + (S.tab ? n > 1 ? ' morceaux, ' : ' morceau, ' : n > 1 ? ' passages, ' : ' passage, '))(S.tab ? table.nombre : suites().length) + dit(t); $('b-suite').disabled = !E.length;
+  const E = extraits(), t = E.reduce((n, [a, b]) => n + b - a, 0); $('resume').textContent = !E.length ? 'Rien n\'est choisi pour l\'instant.' : (n => n + (S.tab ? n > 1 ? ' morceaux, ' : ' morceau, ' : n > 1 ? ' passages, ' : ' passage, '))(S.tab ? table.nombre : suites().length) + dit(t); $('b-suite').disabled = !E.length && !suivant();
   panier(); setTimeout(tracer); if (!S.tab) { retouche(); noter(); } else for (const c of ['euhs', 'c-red', 'c-bou', 'c-loin', 'alerte']) $(c).hidden = true;
   preparer(); sauver();
 }
