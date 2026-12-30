@@ -54,6 +54,14 @@ func main() {
 		}
 		return texte(niv.Decoupes())
 	})
+	// frontieres(instants) : plusieurs fichiers mis bout à bout.
+	fn("frontieres", func(a []js.Value) any {
+		moteur.Frontieres = nil
+		for i := 0; i < a[0].Length(); i++ {
+			moteur.Frontieres = append(moteur.Frontieres, a[0].Index(i).Float())
+		}
+		return nil
+	})
 	fn("caler", func(a []js.Value) any { return niv.Creux(a[0].Float()-0.3, a[0].Float()+0.3) })
 	fn("bornes", func(a []js.Value) any {
 		x, y := niv.Bornes(a[0].Float(), a[1].Float())

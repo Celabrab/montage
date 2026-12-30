@@ -277,6 +277,18 @@ func finPhrase(s string) bool {
 	return strings.HasSuffix(s, ".") || strings.HasSuffix(s, "?") || strings.HasSuffix(s, "!") || strings.HasSuffix(s, "…")
 }
 
+// Frontieres : les instants où un fichier finit et où le suivant commence. Une phrase ou un passage ne les traverse jamais.
+var Frontieres []float64
+
+func separes(a, b float64) bool {
+	for _, f := range Frontieres {
+		if a <= f && b > f {
+			return true
+		}
+	}
+	return false
+}
+
 // Phrases regroupe les mots. Une phrase de plus de 12 s est ouverte à la première vraie pause.
 func Phrases(mots []Mot) []Phrase {
 	var out []Phrase
@@ -301,7 +313,7 @@ func Phrases(mots []Mot) []Phrase {
 		}
 		duree := m.Fin - cur[0].Debut
 		virgule := strings.HasSuffix(m.Texte, ",")
-		if finPhrase(m.Texte) || pause > 2.5 || (duree > 12 && (pause > 0.4 || (virgule && pause > 0.15))) || duree > 35 {
+		if finPhrase(m.Texte) || pause > 2.5 || (i+1 < len(mots) && separes((m.Debut+m.Fin)/2, (mots[i+1].Debut+mots[i+1].Fin)/2)) || (duree > 12 && (pause > 0.4 || (virgule && pause > 0.15))) || duree > 35 {
 			fermer()
 		}
 	}
@@ -321,7 +333,7 @@ func Paragraphes(out []Phrase) {
 		} else {
 			pr := out[i-1]
 			silence := p.Debut - pr.Fin
-			if silence > 1.2 || strings.HasSuffix(pr.Texte, "?") || (strings.HasSuffix(p.Texte, "?") && longueur > 120) || (longueur > 260 && silence > 0.35) || longueur > 420 {
+			if silence > 1.2 || separes(pr.Debut, p.Fin) || strings.HasSuffix(pr.Texte, "?") || (strings.HasSuffix(p.Texte, "?") && longueur > 120) || (longueur > 260 && silence > 0.35) || longueur > 420 {
 				p.Para = true
 			}
 		}
@@ -442,6 +454,10 @@ func proposer(ph []Phrase, duree float64, angle string, nb, iMax, jMin int) []Pr
 			break
 		}
 		for j := i; j < len(ph); j++ {
+			if j > i && separes(ph[j-1].Debut, ph[j].Fin) {
+				break
+			}
+			tout := (i == 0 || separes(ph[i-1].Debut, ph[i].Fin)) && (j == len(ph)-1 || separes(ph[j].Debut, ph[j+1].Fin))
 			d := 0.0
 			for k := i; k <= j; k++ {
 				d += ph[k].CoupeB - ph[k].CoupeA
@@ -454,7 +470,7 @@ func proposer(ph []Phrase, duree float64, angle string, nb, iMax, jMin int) []Pr
 				continue
 			}
 			entiere := i > 0 && question(ph[i-1]) && (j+1 == len(ph) || question(ph[j+1]))
-			if d < duree*0.6 && !(entiere && d > duree*0.4) && !(i == 0 && j == len(ph)-1) {
+			if d < duree*0.6 && !(entiere && d > duree*0.4) && !tout {
 				continue
 			}
 			s := -1.5 * math.Abs(math.Log(d/duree))
