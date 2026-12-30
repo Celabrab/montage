@@ -1,7 +1,7 @@
-import { enMots, jetons, norme } from './accord.js?v=16';
-import { voter } from './vote.js?v=16';
-import { dico, inconnu, lieux, elus } from './dico.js?v=16';
-import { creerTable } from './table.js?v=16';
+import { enMots, jetons, norme } from './accord.js?v=17';
+import { voter } from './vote.js?v=17';
+import { dico, inconnu, lieux, elus, appris, apprendre, nbAppris, oublier } from './dico.js?v=17';
+import { creerTable } from './table.js?v=17';
 // REM Montage, version navigateur. Tout se passe sur l'appareil : aucun son n'est envoyé.
 const $ = i => document.getElementById(i), SR = 48000;
 const TEL = /iPhone|iPad|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
@@ -25,7 +25,7 @@ function fil(url) {
     fermer() { w && w.terminate(); w = null; for (const p of attente.values()) p[1](Error('annulé')); attente.clear(); } };
   return o;
 }
-const son = fil('son.js?v=16'), CPU = navigator.hardwareConcurrency || 1, FORT = !TEL && (navigator.deviceMemory || 8) >= 4;
+const son = fil('son.js?v=17'), CPU = navigator.hardwareConcurrency || 1, FORT = !TEL && (navigator.deviceMemory || 8) >= 4;
 // Transcription : un seul moteur, qui ne connaît que le français. Sur ordinateur, plusieurs exemplaires se partagent le son.
 let oreilles = [], chaud = null; const lacher = () => { oreilles.forEach(o => o.fermer()); oreilles = []; chaud = null; };
 const AVANT = 10; // secondes relues avant chaque part, pour que le moteur soit déjà lancé
@@ -33,7 +33,7 @@ const NB = !FORT ? 1 : Math.max(1, CPU > 4 ? Math.min((navigator.deviceMemory ||
 // Le moteur démarre pendant que la page lit le son : une attente de moins.
 function chauffer(ouverture) {
   lacher(); const fils = NB == 1 && crossOriginIsolated ? Math.max(1, Math.min(4, CPU > 4 ? CPU >> 1 : CPU)) : 1, m = { type: 'ouvrir', fils, reserve: !TEL };
-  oreilles = Array.from({ length: NB }, () => fil('leger.js?v=16')); oreilles[0].suivi = ouverture;
+  oreilles = Array.from({ length: NB }, () => fil('leger.js?v=17')); oreilles[0].suivi = ouverture;
   const un = oreilles[0].demander(m), prets = oreilles.map((o, k) => k ? un.then(() => o.demander(m)) : un); prets.forEach(p => p.catch(() => {})); return chaud = { eq: oreilles, prets };
 }
 // Des parts courtes au début, pour montrer du texte vite, puis des parts plus longues.
@@ -53,12 +53,12 @@ async function transcrire({ eq, prets }, x, parts, duree, lecture, arrive) {
   await Promise.all(eq.map(async (o, k) => { let q;
     try { await prets[k]; while (q = file.shift()) await lire(o, q); } catch (e) { panne = e; if (q) { q.fait = 0; file.unshift(q); } } o.fermer(); }));
   if (M.includes(null)) { // un exemplaire a manqué de mémoire : on finit avec un seul
-    if (panne?.message == 'annulé' || eq.length == 1) throw panne; const o = fil('leger.js?v=16'); oreilles = [o]; await o.demander({ type: 'ouvrir', fils: 1 });
+    if (panne?.message == 'annulé' || eq.length == 1) throw panne; const o = fil('leger.js?v=17'); oreilles = [o]; await o.demander({ type: 'ouvrir', fils: 1 });
     for (const q of parts) if (!M[parts.indexOf(q)]) await lire(o, q);
   }
   lacher();
 }
-const son_ = async (m, t) => (await son.demander(m, t)).r, atelier = fil('son.js?v=16'); // un second fil pour les longs calculs : la recherche ne les attend pas
+const son_ = async (m, t) => (await son.demander(m, t)).r, atelier = fil('son.js?v=17'); // un second fil pour les longs calculs : la recherche ne les attend pas
 
 let S = null, P = [], props = [], sel = new Set(), coupes = new Set(), mont = null, mode = 'apres', tour = 0, charge, travail = 0, urls = {};
 const mmss = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -100,7 +100,7 @@ async function importer(f) {
     let buf; try { buf = await new OfflineAudioContext(1, 1, SR).decodeAudioData(await f.arrayBuffer()); } catch { throw Error('Ce fichier ne contient pas de son lisible ici. Essaie avec un MP3, un WAV ou le fichier du téléphone (M4A).'); }
     stop(); if (buf.duration < 1) throw Error("Ce son est vide ou dure moins d'une seconde.");
     const max = TEL ? 20 : 120; if (buf.duration > max * 60) throw Error(`Ce son dure plus de ${max} minutes : c'est trop pour ${TEL ? 'un téléphone' : 'la page'}. Coupe-le d'abord en deux.`);
-    cesser(); s = { nom: f.name.replace(/\.[^.]+$/, ''), duree: buf.duration, texte, nets: new Map(), phrases: [], fini: !texte, corr: [] };
+    cesser(); s = { nom: f.name.replace(/\.[^.]+$/, ''), duree: buf.duration, texte, nets: new Map(), phrases: [], fini: !texte, corr: [], vus: new Set() };
     const x16 = await convertir(buf, 16000); stop();
     // Sur ordinateur, le son de travail se prépare pendant que la transcription commence.
     const travailSon = convertir(buf, SR).then(x => { s.brut = x; s.duree = x.length / SR; }); travailSon.catch(() => {}); buf = null; if (TEL || !texte) await travailSon; stop();
@@ -121,7 +121,7 @@ async function importer(f) {
 // La page de travail est déjà ouverte : le texte s'allonge pendant que la personne travaille.
 function ecrit(p, r) { if (S.fini) return; $('ecrit').hidden = false; $('ecrit-t').textContent = `J'écris la suite : ${Math.round(p * 100)} %, ${r}. Tu peux déjà lire, écouter et couper.`; $('ecrit').classList.remove('fin'); $('ecrit-b').style.width = Math.max(2, p * 100) + '%'; }
 // Lieux et élus d'ici : corrigés seulement quand le doute n'est pas permis, sinon proposés dans la fiche du mot.
-function propre(L, k, t = L[k].t) { const V = []; for (let j = k - 1; j >= 0 && V.length < 2; j--) if (L[j].t && !L[j].h) V.push(L[j].t); return [...elus(t, V[0], V[1]), ...lieux(t)]; }
+function propre(L, k, t = L[k].t) { const V = []; for (let j = k - 1; j >= 0 && V.length < 2; j--) if (L[j].t && !L[j].h) V.push(L[j].t); return [...appris(t), ...elus(t, V[0], V[1]), ...lieux(t)]; }
 function nommer(n) { for (let i = n; i < P.length; i++) P[i].mots.forEach((m, k, L) => { if (!m.t || m.h || m.ok || m.x) return; const l = propre(L, k).find(q => q.sûr); if (l) { m.av = m.t; m.t = l.t; m.x = 1; } }); }
 function arriver(n) {
   nommer(n);
@@ -143,7 +143,7 @@ async function relecture(s) {
   const la = () => S == s, x = s.x16; s.x16 = null; if (navigator.connection?.saveData) return;
   const G = []; let g = null; P.forEach((p, i) => { if (!g || p.fin - P[g[0]].debut > 24) G.push(g = []); g.push(i); });
   const doute = L => L.reduce((n, i) => n + P[i].mots.filter(m => !m.h && !m.ok && (m.s < .95 || inconnu(m.t))).length, 0); G.sort((a, b) => doute(b) - doute(a)); // les passages les plus douteux d'abord
-  lecteurs = [fil('relire.js?v=16'), fil('relire.js?v=16')]; const [A, B] = lecteurs, dire = p => { if (la()) { barre(`Toute l'interview est écrite. Je relis les mots douteux sans te gêner : ${Math.round(p * 100)} %.`); $('ecrit-b').style.width = Math.max(1, p * 100) + '%'; } }; dire(0);
+  lecteurs = [fil('relire.js?v=17'), fil('relire.js?v=17')]; const [A, B] = lecteurs, dire = p => { if (la()) { barre(`Toute l'interview est écrite. Je relis les mots douteux sans te gêner : ${Math.round(p * 100)} %.`); $('ecrit-b').style.width = Math.max(1, p * 100) + '%'; } }; dire(0);
   await Promise.all([A.demander({ type: 'ouvrir', moteur: 'linto' }), B.demander({ type: 'ouvrir', moteur: 'nvidia' })]); let n = 0, corriges = 0;
   for (const L of G) { while (enCours && la()) await enCours.catch(() => {}); if (!la()) return;
     const a = Math.max(0, P[L[0]].debut - .3), b = P[L.at(-1)].fin + .4, y = x.slice(Math.round(a * 16000), Math.round(b * 16000)), z = y.slice();
@@ -294,7 +294,7 @@ async function tranches(besoin, continuer, fait) {
   const s = S, file = besoin.filter(k => !s.nets.has(k)); for (const k of besoin) if (s.nets.has(k)) { const v = s.nets.get(k); s.nets.delete(k); s.nets.set(k, v); }
   if (file.length) {
     module ??= fetch(new URL('df_bg.wasm', import.meta.url)).then(r => { if (!r.ok) throw Error('Le filtre de bruit ne se charge pas.'); return r.arrayBuffer(); }).then(b => WebAssembly.compile(b)); let m; try { m = await module; } catch (e) { module = null; throw e; }
-    filtres ??= Array.from({ length: TEL ? 2 : Math.max(1, Math.min(6, CPU - 1)) }, () => fil('filtre.js?v=16')); const total = file.length; let n = 0; fait(0);
+    filtres ??= Array.from({ length: TEL ? 2 : Math.max(1, Math.min(6, CPU - 1)) }, () => fil('filtre.js?v=17')); const total = file.length; let n = 0; fait(0);
     await Promise.all(filtres.map(async f => { while (file.length && continuer()) { const k = file.shift(), i = k * TR, d = Math.max(0, i - 2 * SR), x = s.brut.slice(d, Math.min(s.brut.length, i + TR + JOINT)); const { r } = await f.demander({ x, module: f.pret ? undefined : m }, [x.buffer]); f.pret = true; s.nets.set(k, r.slice(i - d)); fait(++n / total); } }));
   }
   const max = besoin.length + (TEL ? 6 : 40); for (const k of s.nets.keys()) { if (s.nets.size <= max) break; if (!besoin.includes(k)) s.nets.delete(k); }
@@ -361,8 +361,13 @@ function suite() { const i = file.indexOf(ouverte); if (i >= 0 && i + 1 < file.l
 $('f-ecouter').onclick = jouer; $('f-suite').onclick = suite;
 $('fiche').onsubmit = e => { e.preventDefault(); if (!ouverte) return; const m = mot(ouverte), avant = m.t, t = $('f-mot').value.trim().replace(/\s+/g, ' '), partout = !$('f-partout').hidden && $('f-tous').checked;
   P.forEach((p, i) => { let n = 0; for (const x of p.mots) if (x == m) { x.t = t; x.ok = 1; n = 1; } else if (partout && x.t && nu(x.t) == nu(avant)) { x.t = x.t.replace(nu(avant), () => nu(t)); x.ok = 1; n = 1; } if (n) ecrire(document.querySelector(`.ph[data-i="${i}"]`), i); });
+  if (t && t != avant) { const e = m.av || avant, k = nu(e).toLowerCase(); apprendre(e, t, !S.vus.has(k)); S.vus.add(k); retenu(); }
   if (partout && t != avant) S.corr.push([avant, t]);
   if (t != avant) { retouche(); lister(); } suite(); };
+
+// L'outil retient les corrections d'un son à l'autre, sur cet appareil seulement.
+function retenu() { const n = nbAppris(); $('n-appris').hidden = !n; $('t-appris').textContent = n > 1 ? `L'outil a retenu ${n} de tes corrections. Il s'en sert pour tes prochains sons, sur cet appareil.` : "L'outil a retenu ta correction. Il s'en sert pour tes prochains sons, sur cet appareil."; }
+$('b-oublier').onclick = () => { if (confirm('Oublier toutes les corrections retenues ? Le texte affiché ne change pas.')) { oublier(); retenu(); } }; retenu();
 
 // ---------- sorties ----------
 function telecharger(b, nom) { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nom.replace(/[<>:"/\\|?*]/g, ''); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }

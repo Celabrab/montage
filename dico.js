@@ -1,5 +1,5 @@
-import { LIEUX } from './lieux.js?v=16';
-import { ELUS } from './elus.js?v=16';
+import { LIEUX } from './lieux.js?v=17';
+import { ELUS } from './elus.js?v=17';
 // Dictionnaire français tenu dans 460 Ko (filtre de Bloom : il peut croire connaître un mot sur cent qui n'existe pas, jamais l'inverse).
 let B = null; export const dico = fetch(new URL('dico.bin', import.meta.url)).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => { B = new Uint8Array(b); }).catch(() => {});
 const h = (w, x) => { for (let i = 0; i < w.length; i++) x = Math.imul(x ^ w.charCodeAt(i), 16777619) >>> 0; return (x ^ x >>> 15) >>> 0; };
@@ -41,4 +41,22 @@ export function elus(t, avant, avant2) {
     const d = ecart(k, g.k) / Math.max(k.length, g.k.length); if (d > (pr ? .34 : titre ? .25 : .17)) continue;
     o.push({ d: d - (pr ? 1 : 0), t: g.nom, sûr: d == 0 && (maj || !existe) && (pr || (titre && k.length > 3 && !existe && !COURANTS.has(g.bas))) }); }
   o.sort((a, b) => a.d - b.d); const r = o.filter((x, i) => o.findIndex(y => y.t == x.t) == i).slice(0, 2); if (r[1] && r[1].d == r[0].d) r.forEach(x => { x.sûr = false; }); return r.map(x => ({ t: m[1] + x.t + m[3], sûr: x.sûr }));
+}
+
+// ---------- corrections apprises ----------
+// Gardées dans le navigateur de la personne : rien n'est envoyé. mot entendu → [mot corrigé, nombre de sons où elle l'a corrigé].
+const CLE = 'rem-appris'; let APPRIS = {}; try { APPRIS = JSON.parse(localStorage.getItem(CLE)) || {}; } catch {}
+const garder = () => { try { localStorage.setItem(CLE, JSON.stringify(APPRIS)); } catch {} };
+const net = t => t.replace(/’/g, "'").replace(/^[«"(]+|[.,;:!?…»")]+$/g, ''), a = k => Object.prototype.hasOwnProperty.call(APPRIS, k);
+export const nbAppris = () => Object.keys(APPRIS).length, oublier = () => { APPRIS = {}; garder(); };
+/** Retient une correction. Revenir au mot entendu l'efface. */
+export function apprendre(entendu, corrige, nouveauSon) {
+  const e = net(entendu), k = e.toLowerCase(), t = net(corrige); if (e.length < 3 || /[\d\s]/.test(e) || !t || t.length > 60) return;
+  if (t == e) delete APPRIS[k]; else if (a(k) && APPRIS[k][0] == t) APPRIS[k][1] += nouveauSon ? 1 : 0; else { delete APPRIS[k]; APPRIS[k] = [t, 1]; }
+  const K = Object.keys(APPRIS); if (K.length > 3000) delete APPRIS[K[0]]; garder();
+}
+/** sûr : le mot entendu n'existe pas en français. Un nom propre inconnu doit avoir été corrigé dans deux sons. Un vrai mot est seulement proposé. */
+export function appris(t) {
+  const e = net(t), k = e.toLowerCase(); if (!B || !a(k)) return []; const [c, n] = APPRIS[k];
+  return [{ t: t.replace(/’/g, "'").replace(e, () => c), sûr: inconnu(e) || (/^\p{Lu}/u.test(e) && n > 1 && !dedans(k.replace(/œ/g, 'oe')) && !NOMS.has(k) && !FAMILLES.has(k)) }];
 }
