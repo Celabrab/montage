@@ -1,5 +1,6 @@
-import { LIEUX } from './lieux.js?v=18';
-import { ELUS } from './elus.js?v=18';
+import { LIEUX } from './lieux.js?v=19';
+import { EXPRESSIONS } from './expressions.js?v=19';
+import { ELUS } from './elus.js?v=19';
 // Dictionnaire français tenu dans 460 Ko (filtre de Bloom : il peut croire connaître un mot sur cent qui n'existe pas, jamais l'inverse).
 let B = null; export const dico = fetch(new URL('dico.bin', import.meta.url)).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => { B = new Uint8Array(b); }).catch(() => {});
 const h = (w, x) => { for (let i = 0; i < w.length; i++) x = Math.imul(x ^ w.charCodeAt(i), 16777619) >>> 0; return (x ^ x >>> 15) >>> 0; };
@@ -16,6 +17,9 @@ export function inconnu(t) {
 const REGLES = [[/œu|oeu/g, 'E'], [/eau|au/g, 'o'], [/ph/g, 'f'], [/qu/g, 'k'], [/ch/g, 'S'], [/gn/g, 'N'], [/ill(?=[aeiou])/g, 'Y'], [/c(?=[eéèêiîy])/g, 's'], [/ç/g, 's'], [/c/g, 'k'], [/g(?=[eéèêiîy])/g, 'j'], [/gu(?=[eéèêi])/g, 'g'], [/ain|ein|in(?![aeiouy])/g, 'I'], [/an|am(?=[bp])|en(?![aeiouyn])/g, 'A'], [/on(?![aeiouyn])/g, 'O'], [/ou/g, 'U'], [/ai|ei|ey(?![aeiou])|[èêëé]/g, 'è'], [/[àâ]/g, 'a'], [/[îïy]/g, 'i'], [/ô/g, 'o'], [/[ûùü]/g, 'u'], [/h/g, ''], [/z/g, 's'], [/(.)\1/g, '$1'], [/(?<=.{2})e?s?$/, ''], [/(?<=.{2})[tdpx]$/, '']];
 const son = t => REGLES.reduce((w, [a, b]) => w.replace(a, b), t.toLowerCase().replace(/^saint(e?)[\s-]/, 'st$1').replace(/[\s'’-]/g, ''));
 const CARTE = LIEUX.map(l => [l, son(l)]), NOMS = new Set(LIEUX.flatMap(l => [l.toLowerCase(), ...l.toLowerCase().split('-')]));
+// Deux sons voisins comptent pour une demi-faute.
+const PROCHES = ['aèeéEI', 'oOuUA', 'bpv', 'dt', 'gk', 'fv', 'szSj', 'mnN', 'lr']; const cout = (x, y) => x == y ? 0 : PROCHES.some(p => p.includes(x) && p.includes(y)) ? .6 : 1;
+function ecartDoux(a, b) { let d = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const e = [i]; for (let j = 1; j <= b.length; j++) e[j] = Math.min(d[j] + 1, e[j - 1] + 1, d[j - 1] + cout(a[i - 1], b[j - 1])); d = e; } return d[b.length]; }
 function ecart(a, b) { let d = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const e = [i]; for (let j = 1; j <= b.length; j++) e[j] = Math.min(d[j] + 1, e[j - 1] + 1, d[j - 1] + (a[i - 1] != b[j - 1])); d = e; } return d[b.length]; }
 /** Lieux qui sonnent comme ce mot, s'il n'existe pas en français. sûr : le son est exactement le même. */
 export function lieux(t) {
@@ -79,3 +83,17 @@ export const commun = (async () => {
   await Promise.all((await r.json()).filter(f => f.name.endsWith('.txt')).map(async f => { if (F[f.name]?.[0] == f.sha) { N[f.name] = F[f.name]; return; } const q = await fetch(f.download_url); if (q.ok) N[f.name] = [f.sha, await q.text()]; else if (F[f.name]) N[f.name] = F[f.name]; }));
   F = N; assembler(); try { localStorage.setItem(CLE2, JSON.stringify(F)); } catch {}
 })().catch(() => {});
+
+// ---------- expressions mal entendues ----------
+const colle = s => s.toLowerCase().split(/[\s-]+/).filter(Boolean).join(''), DITS = EXPRESSIONS.split('|').map(e => ({ e, k: son(colle(e)), n: e.split(/\s+/).length })).filter(x => x.k.length > 6), JUSTES = new Set(DITS.map(d => d.k));
+/** L : [{t, s : confiance, fixe}]. Rend les groupes de mots qui sonnent presque comme une expression connue, si l'un d'eux est douteux : [{i, n, t}]. */
+export function tournures(L) {
+  const O = []; if (!B) return O;
+  for (let i = 0; i < L.length; i++) { let mieux = null; for (let n = 2; n <= 7 && i + n <= L.length; n++) { const G = L.slice(i, i + n); if (G.at(-1).fixe || !G.at(-1).t) break;
+      if (n > 1 && /[.,;:!?…]["»]?$/.test(G[n - 2].t)) break; if (L[i].fixe || !G.some(g => g.s < FLOU || inconnu(g.t))) continue;
+      const k = son(colle(G.map(g => net(g.t)).join(' '))); if (JUSTES.has(k)) { mieux = G.some(g => inconnu(g.t)) ? { x: 0, i, n, e: DITS.find(d => d.k == k).e } : null; break; }
+      for (const d of DITS) { if (d.k[0] != k[0] || Math.abs(d.k.length - k.length) > 2 || Math.abs(d.n - n) > 2) continue; const x = ecartDoux(k, d.k) / Math.max(k.length, d.k.length); if (x > 0 && x <= .2 && (!mieux || x < mieux.x)) mieux = { x, i, n, e: d.e }; } }
+    if (mieux) { const a = L[i].t, z = L[i + mieux.n - 1].t; O.push({ i, n: mieux.n, t: (/^\p{Lu}/u.test(a) ? mieux.e[0].toUpperCase() + mieux.e.slice(1) : mieux.e) + (z.match(/[.,;:!?…»")]+$/)?.[0] || '') }); i += mieux.n - 1; } }
+  return O;
+}
+const FLOU = .9;
