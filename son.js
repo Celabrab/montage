@@ -26,6 +26,7 @@ onmessage = async ({ data: m }) => { try {
   else if (m.type === 'proposer') r = JSON.parse(M.proposer(m.duree, m.angle, m.nb || 3)) || [];
   else if (m.type === 'autour') r = JSON.parse(M.autour(m.duree, m.a, m.b)) || [];
   else if (m.type === 'monter') { const o = M.monter(m.bruts, m.nets, JSON.stringify(m.reglages)); r = { avant: wav(o.avant), apres: wav(o.apres), pcm: o.apres, lufs: o.lufs, duree: o.apres.length / 48000 }; }
+  else if (m.type === 'joindre') { const t = 19200, L = m.L.filter(Boolean), x = new Float32Array(L.reduce((n, y) => n + y.length, 0) + t * (L.length - 1)); let o = 0; for (const y of L) { x.set(y, o); o += y.length + t; } r = { apres: wav(x), pcm: x, duree: x.length / 48000 }; } // 0,4 s de silence entre deux voix
   else if (m.type === 'mp3') r = await mp3(m.x);
   postMessage({ id: m.id, r });
 } catch (e) { postMessage({ id: m.id, erreur: String(e && e.message || e) }); } };
