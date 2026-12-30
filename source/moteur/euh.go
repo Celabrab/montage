@@ -81,25 +81,54 @@ func ecart(a, b trame) float64 {
 }
 
 // Tenus cherche les voyelles tenues : des « euh » que le texte ne montre pas, et parfois une fin de mot qui traîne.
-func Tenus(pcm []int16, a, b, seuil float64) [][2]float64 {
+func Tenus(pcm []int16, a, b, seuil float64) [][3]float64 {
 	const pas, fen = 320, 640
 	i0, i1 := max(0, int(a*16000)), min(len(pcm)-fen, int(b*16000))
-	var out [][2]float64
+	var out [][3]float64 // début, fin, durée du cœur bien stable
 	var t []trame
 	for i := i0; i <= i1; i += pas {
 		t = append(t, analyser(pcm[i:i+fen], seuil))
 	}
+	fini := 0
 	for i := 0; i < len(t); {
 		j := i
 		for j < len(t) && t[j].voise > 0.72 && (j < i+3 || ecart(t[j], t[j-3]) < stab) && (j < i+8 || ecart(t[j], t[j-8]) < 1.5*stab) {
 			j++
 		}
 		if j-i >= 8 {
-			out = append(out, [2]float64{float64(i0)/16000 + float64(i)*0.02, float64(i0)/16000 + float64(j)*0.02 + 0.02})
+			// « euhmmm » : le timbre glisse lentement. On suit la voix jusqu'où elle cesse d'être tenue.
+			d, f := i, j
+			for d > fini && i-d < 45 && glisse(t, d-1) {
+				d--
+			}
+			for f < len(t) && f-j < 45 && glisse(t, f) {
+				f++
+			}
+			t0 := float64(i0) / 16000
+			out = append(out, [3]float64{t0 + float64(d)*0.02, t0 + float64(f)*0.02 + 0.02, float64(j-i)*0.02 + 0.02})
+			j, fini = f, f
 		}
 		i = max(j, i+1)
 	}
 	return out
+}
+
+// glisse : autour de la trame j, la voix continue et sa couleur change lentement. Dans un mot, elle change vite.
+func glisse(t []trame, j int) bool {
+	s, c := 0.0, 0.0
+	for k := j - 2; k <= j+2; k++ {
+		if k < 1 || k+2 >= len(t) || t[k].voise <= 0.72 {
+			continue
+		}
+		s += ecart(t[k-1], t[k+2])
+		c++
+	}
+	return t[j].voise > 0.72 && c >= 3 && s/c < 8.5
+}
+
+// Bornes précise un « euh » situé à peu près par la relecture.
+func (n Niveaux) Bornes(a, b float64) (float64, float64) {
+	return n.creux(math.Max(0, a-0.05), a+0.25), n.creux(b-0.1, b+0.2)
 }
 
 // CalerMots place les coupes entre les mots, et ajoute les « euh » trouvés dans le son. À lancer après Caler.
@@ -107,7 +136,7 @@ func Tenus(pcm []int16, a, b, seuil float64) [][2]float64 {
 func (n Niveaux) CalerMots(ph []Phrase, de int, pcm []int16) {
 	type trou struct {
 		p, k int // le son tenu se place avant le mot k de la phrase p
-		s    [2]float64
+		s    [3]float64
 	}
 	var tr []trou
 	for i := de; i < len(ph); i++ {
@@ -131,7 +160,7 @@ func (n Niveaux) CalerMots(ph []Phrase, de int, pcm []int16) {
 			}
 			// Dans un vrai blanc du texte, un son plus court suffit.
 			trouDuTexte := k == 0 || (k < len(p.Mots) && p.Mots[k].Debut-p.Mots[k-1].Fin > 0.2 && s[0] > p.Mots[k-1].Fin-0.06)
-			if d := s[1] - s[0]; d < long && !(trouDuTexte && d >= 0.17) {
+			if d := s[2]; d < long && !(trouDuTexte && d >= 0.17) {
 				continue
 			}
 			// Le même « euh », déjà écrit juste à côté.

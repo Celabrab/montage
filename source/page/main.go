@@ -55,6 +55,10 @@ func main() {
 		return texte(niv.Decoupes())
 	})
 	fn("caler", func(a []js.Value) any { return niv.Creux(a[0].Float()-0.3, a[0].Float()+0.3) })
+	fn("bornes", func(a []js.Value) any {
+		x, y := niv.Bornes(a[0].Float(), a[1].Float())
+		return []any{x, y}
+	})
 	// phrases(morceaux, fin) : ajoute la suite du texte et rend les nouvelles phrases.
 	// Tant que ce n'est pas la fin, la dernière phrase attend la suite.
 	fn("phrases", func(a []js.Value) any {

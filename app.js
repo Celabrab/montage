@@ -1,7 +1,7 @@
-import { enMots, jetons, norme } from './accord.js?v=19';
-import { voter } from './vote.js?v=19';
-import { dico, inconnu, lieux, elus, appris, apprendre, nbAppris, oublier, reprendre, copie, aPartager, DEPOT, commun, expressions, tournures } from './dico.js?v=19';
-import { creerTable } from './table.js?v=19';
+import { enMots, jetons, norme } from './accord.js?v=20';
+import { voter } from './vote.js?v=20';
+import { dico, inconnu, lieux, elus, appris, apprendre, nbAppris, oublier, reprendre, copie, aPartager, DEPOT, commun, expressions, tournures } from './dico.js?v=20';
+import { creerTable } from './table.js?v=20';
 // REM Montage, version navigateur. Tout se passe sur l'appareil : aucun son n'est envoyé.
 const $ = i => document.getElementById(i), SR = 48000;
 const TEL = /iPhone|iPad|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
@@ -25,7 +25,7 @@ function fil(url) {
     fermer() { w && w.terminate(); w = null; for (const p of attente.values()) p[1](Error('annulé')); attente.clear(); } };
   return o;
 }
-const son = fil('son.js?v=19'), CPU = navigator.hardwareConcurrency || 1, FORT = !TEL && (navigator.deviceMemory || 8) >= 4;
+const son = fil('son.js?v=20'), CPU = navigator.hardwareConcurrency || 1, FORT = !TEL && (navigator.deviceMemory || 8) >= 4;
 // Transcription : un seul moteur, qui ne connaît que le français. Sur ordinateur, plusieurs exemplaires se partagent le son.
 let oreilles = [], chaud = null; const lacher = () => { oreilles.forEach(o => o.fermer()); oreilles = []; chaud = null; };
 const AVANT = 10; // secondes relues avant chaque part, pour que le moteur soit déjà lancé
@@ -33,7 +33,7 @@ const NB = !FORT ? 1 : Math.max(1, CPU > 4 ? Math.min((navigator.deviceMemory ||
 // Le moteur démarre pendant que la page lit le son : une attente de moins.
 function chauffer(ouverture) {
   lacher(); const fils = NB == 1 && crossOriginIsolated ? Math.max(1, Math.min(4, CPU > 4 ? CPU >> 1 : CPU)) : 1, m = { type: 'ouvrir', fils, reserve: !TEL };
-  oreilles = Array.from({ length: NB }, () => fil('leger.js?v=19')); oreilles[0].suivi = ouverture;
+  oreilles = Array.from({ length: NB }, () => fil('leger.js?v=20')); oreilles[0].suivi = ouverture;
   const un = oreilles[0].demander(m), prets = oreilles.map((o, k) => k ? un.then(() => o.demander(m)) : un); prets.forEach(p => p.catch(() => {})); return chaud = { eq: oreilles, prets };
 }
 // Des parts courtes au début, pour montrer du texte vite, puis des parts plus longues.
@@ -53,12 +53,12 @@ async function transcrire({ eq, prets }, x, parts, duree, lecture, arrive) {
   await Promise.all(eq.map(async (o, k) => { let q;
     try { await prets[k]; while (q = file.shift()) await lire(o, q); } catch (e) { panne = e; if (q) { q.fait = 0; file.unshift(q); } } o.fermer(); }));
   if (M.includes(null)) { // un exemplaire a manqué de mémoire : on finit avec un seul
-    if (panne?.message == 'annulé' || eq.length == 1) throw panne; const o = fil('leger.js?v=19'); oreilles = [o]; await o.demander({ type: 'ouvrir', fils: 1 });
+    if (panne?.message == 'annulé' || eq.length == 1) throw panne; const o = fil('leger.js?v=20'); oreilles = [o]; await o.demander({ type: 'ouvrir', fils: 1 });
     for (const q of parts) if (!M[parts.indexOf(q)]) await lire(o, q);
   }
   lacher();
 }
-const son_ = async (m, t) => (await son.demander(m, t)).r, atelier = fil('son.js?v=19'); // un second fil pour les longs calculs : la recherche ne les attend pas
+const son_ = async (m, t) => (await son.demander(m, t)).r, atelier = fil('son.js?v=20'); // un second fil pour les longs calculs : la recherche ne les attend pas
 
 let S = null, P = [], props = [], sel = new Set(), coupes = new Set(), mont = null, mode = 'apres', tour = 0, charge, travail = 0, urls = {};
 const mmss = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -145,7 +145,7 @@ async function relecture(s) {
   const la = () => S == s, x = s.x16; s.x16 = null; if (navigator.connection?.saveData) return;
   const G = []; let g = null; P.forEach((p, i) => { if (!g || p.fin - P[g[0]].debut > 24) G.push(g = []); g.push(i); });
   const doute = L => L.reduce((n, i) => n + P[i].mots.filter(m => !m.h && !m.ok && (m.s < .95 || inconnu(m.t))).length, 0); G.sort((a, b) => doute(b) - doute(a)); // les passages les plus douteux d'abord
-  lecteurs = [fil('relire.js?v=19'), fil('relire.js?v=19')]; const [A, B] = lecteurs, dire = p => { if (la()) { barre(`Toute l'interview est écrite. Je relis les mots douteux sans te gêner : ${Math.round(p * 100)} %.`); $('ecrit-b').style.width = Math.max(1, p * 100) + '%'; } }; dire(0);
+  lecteurs = [fil('relire.js?v=20'), fil('relire.js?v=20')]; const [A, B] = lecteurs, dire = p => { if (la()) { barre(`Toute l'interview est écrite. Je relis les mots douteux sans te gêner : ${Math.round(p * 100)} %.`); $('ecrit-b').style.width = Math.max(1, p * 100) + '%'; } }; dire(0);
   await Promise.all([A.demander({ type: 'ouvrir', moteur: 'linto' }), B.demander({ type: 'ouvrir', moteur: 'nvidia' })]); let n = 0, corriges = 0;
   for (const L of G) { while (enCours && la()) await enCours.catch(() => {}); if (!la()) return;
     const a = Math.max(0, P[L[0]].debut - .3), b = P[L.at(-1)].fin + .4, y = x.slice(Math.round(a * 16000), Math.round(b * 16000)), z = y.slice();
@@ -158,8 +158,19 @@ async function relecture(s) {
     const H = L.map(i => C.map((c, q) => c.i == i ? q : -1).filter(q => q >= 0)), dit = q => R[q]?.change ? R[q].t : C[q].avant, V = H.map(h => h.filter(q => dit(q))), X = await son_({ type: 'lexiques', phrases: V.map(v => v.map(dit)) }); if (!la()) return;
     V.forEach((v, z) => tournures(v.map(q => ({ t: dit(q), s: R[q]?.change ? .5 : C[q].m.s, fixe: !!(C[q].m.ok || C[q].m.x) }))).forEach(g => { if (!X[z].some(e => g.i < e.i + e.n && e.i < g.i + g.n)) X[z].push(g); }));
     X.forEach((g, z) => g.forEach(e => { const qs = V[z].slice(e.i, e.i + e.n); if (qs.some(q => C[q].m.ok || C[q].m.t !== C[q].avant || C[q].i + ':' + C[q].k == ouverte) || new Set(qs.map(q => coupes.has(C[q].i + ':' + C[q].k))).size > 1) return; qs.forEach((q, j) => { R[q] = { t: j ? '' : e.t, sur: true, change: true, autres: [] }; if (!j) C[q].m.x = 1; }); }));
-    corriges += reporter(C, R); dire(++n / G.length); }
+    corriges += reporter(C, R); if (ta.euhs?.length) placer(await son_({ type: 'bornes', L: ta.euhs.map(e => e.map(t => a + t)) }), L); if (!la()) return; dire(++n / G.length); }
   if (S.tab) table.ecrire(motsTable()); if (!S.tab && !relit) lister(); barre(corriges ? `Toute l'interview est écrite et relue : ${corriges} ${corriges > 1 ? 'mots corrigés' : 'mot corrigé'}. ${liste('doute').length} à vérifier.` : "Toute l'interview est écrite et relue.");
+}
+// Les « euh » entendus par la relecture : on recale ceux déjà trouvés, on ajoute ceux qui manquaient.
+function placer(B, L) {
+  let neuf = false; for (const [x, y] of B) { if (y - x < .12) continue; const mi = (x + y) / 2, i = L.find(i => mi >= P[i].coupeA && mi < P[i].coupeB); if (i == null) continue;
+    const M = P[i].mots; let k = M.findIndex(m => m.h && m.a < y + .1 && m.b > x - .1), m = M[k];
+    if (m) { if (m.h == 1) continue; const croise = Math.min(m.b, y) - Math.max(m.a, x) > .08; m.a = croise ? Math.min(m.a, x) : x; m.b = croise ? Math.max(m.b, y) : y; }
+    else { if (ouverte?.startsWith(i + ':')) continue; k = M.findIndex(m => m.a >= x - .08); if (k < 0) k = M.length; m = { t: 'euh', a: x, b: y, s: 1 }; M.splice(k, 0, m);
+      const D = c => { const [p, q] = c.split(':').map(Number); return p == i && q >= k ? p + ':' + (q + 1) : c; }, H = h => { const [s, c] = JSON.parse(h); return JSON.stringify([s, c.map(D)]); }; coupes = new Set([...coupes].map(D)); histo = histo.map(H); suivants = suivants.map(H); document.querySelectorAll(`.trouve`).forEach(w => { w.dataset.w = D(w.dataset.w); }); }
+    m.h = 2; neuf = true; if (M[k - 1] && M[k - 1].a < m.a - .04) M[k - 1].b = m.a; if (M[k + 1] && M[k + 1].b > m.b + .04) M[k + 1].a = m.b;
+    ecrire(document.querySelector(`.ph[data-i="${i}"]`), i); }
+  if (neuf) { [...coupes].length ? maj() : retouche(); }
 }
 function reporter(C, R) {
   const phrases = new Set(); let n = 0;
@@ -259,7 +270,7 @@ function extraits() {
 function retouche() {
   document.querySelectorAll('#texte .ph').forEach(s => { const i = +s.dataset.i; if (sel.has(i) || s.dataset.vu) { s.dataset.vu = sel.has(i) ? 1 : ''; for (const w of s.children) w.classList.toggle('x', coupes.has(w.dataset.w)); } });
   const E = [...sel].sort((a, b) => a - b).flatMap(i => P[i].mots.map((m, k) => ({ m, i, k, c: i + ':' + k })).filter(x => x.m.h)), l = $('e-liste'); l.textContent = ''; $('euhs').hidden = !E.length;
-  $('e-titre').textContent = E.length > 1 ? E.length + ' hésitations repérées' : 'Une hésitation repérée'; const nc = E.filter(x => coupes.has(x.c)).length; if (nc) $('e-titre').textContent += nc > 1 ? `, ${nc} coupées` : ', une coupée'; const F = E.filter(x => x.m.h < 3), tous = F.every(x => coupes.has(x.c)); $('b-euhs').hidden = !F.length; $('b-euhs').textContent = tous ? 'Remettre les « euh »' : F.length > 1 ? `Couper les ${F.length} « euh »` : 'Couper le « euh »'; $('b-euhs').onclick = () => { F.forEach(x => tous ? coupes.delete(x.c) : coupes.add(x.c)); maj(); };
+  $('e-titre').textContent = E.length > 1 ? E.length + ' hésitations repérées' : 'Une hésitation repérée'; const nc = E.filter(x => coupes.has(x.c)).length; if (nc) $('e-titre').textContent += nc > 1 ? `, ${nc} coupées` : ', une coupée'; const F = E.filter(x => x.m.h < 3 || x.m.b - x.m.a > .35), tous = F.every(x => coupes.has(x.c)); $('b-euhs').hidden = !F.length; $('b-euhs').textContent = tous ? 'Remettre les « euh »' : F.length > 1 ? `Couper les ${F.length} « euh »` : 'Couper le « euh »'; $('b-euhs').onclick = () => { F.forEach(x => tous ? coupes.delete(x.c) : coupes.add(x.c)); maj(); };
   for (const { m, i, k, c } of E) { const r = document.createElement('div'), t = document.createElement('span'), e = document.createElement('button'), x = document.createElement('button'), o = coupes.has(c); r.className = 'euh' + (o ? ' x' : '');
     const av = [...(P[i - 1]?.mots || []), ...P[i].mots.slice(0, k)].slice(-3).map(q => q.t).join(' '), ap = [...P[i].mots.slice(k + 1), ...(P[i + 1]?.mots || [])].slice(0, 3).map(q => q.t).join(' ');
     t.append(mmss(m.a) + ' : ' + av + ' ', Object.assign(document.createElement('b'), { textContent: 'euh' }), ' ' + ap + (m.h == 3 ? ' (à vérifier)' : '')); e.textContent = o ? 'Écouter la coupe' : 'Écouter'; e.onclick = () => ecouter(Math.max(0, m.a - 1), m.b + 1, e, o && [m.a, m.b]); x.textContent = o ? 'Remettre' : 'Couper'; x.onclick = () => { o ? coupes.delete(c) : coupes.add(c); maj(); }; r.append(t, e, x); l.append(r); }
@@ -297,7 +308,7 @@ async function tranches(besoin, continuer, fait) {
   const s = S, file = besoin.filter(k => !s.nets.has(k)); for (const k of besoin) if (s.nets.has(k)) { const v = s.nets.get(k); s.nets.delete(k); s.nets.set(k, v); }
   if (file.length) {
     module ??= fetch(new URL('df_bg.wasm', import.meta.url)).then(r => { if (!r.ok) throw Error('Le filtre de bruit ne se charge pas.'); return r.arrayBuffer(); }).then(b => WebAssembly.compile(b)); let m; try { m = await module; } catch (e) { module = null; throw e; }
-    filtres ??= Array.from({ length: TEL ? 2 : Math.max(1, Math.min(6, CPU - 1)) }, () => fil('filtre.js?v=19')); const total = file.length; let n = 0; fait(0);
+    filtres ??= Array.from({ length: TEL ? 2 : Math.max(1, Math.min(6, CPU - 1)) }, () => fil('filtre.js?v=20')); const total = file.length; let n = 0; fait(0);
     await Promise.all(filtres.map(async f => { while (file.length && continuer()) { const k = file.shift(), i = k * TR, d = Math.max(0, i - 2 * SR), x = s.brut.slice(d, Math.min(s.brut.length, i + TR + JOINT)); const { r } = await f.demander({ x, module: f.pret ? undefined : m }, [x.buffer]); f.pret = true; s.nets.set(k, r.slice(i - d)); fait(++n / total); } }));
   }
   const max = besoin.length + (TEL ? 6 : 40); for (const k of s.nets.keys()) { if (s.nets.size <= max) break; if (!besoin.includes(k)) s.nets.delete(k); }

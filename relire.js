@@ -14,9 +14,11 @@ async function ouvrir(n) {
   gros = await ort.InferenceSession.create(e, o); if (A.length) { dec = await ort.InferenceSession.create(A[0], o); joi = await ort.InferenceSession.create(A[1], o); }
 }
 const meilleur = (d, a, n) => { let k = 0; for (let i = 1; i < n; i++) if (d[a + i] > d[a + k]) k = i; return k; };
+let euhs = [];
 async function lire(pcm) {
   const f = await mel.process(pcm), T = f.features.length / 80, r = await gros.run({ audio_signal: new ort.Tensor('float32', f.features, [1, 80, T]), length: new ort.Tensor('int64', BigInt64Array.of(BigInt(f.length)), [1]) }), o = [];
-  if (nom == 'linto') { const d = r.logprobs.data, v = r.logprobs.dims[2]; let av = VIDE; for (let t = 0; t < r.logprobs.dims[1]; t++) { const k = meilleur(d, t * v, v); if (k != av && k != VIDE) o.push(mots[k]); av = k; } }
+  if (nom == 'linto') { const d = r.logprobs.data, v = r.logprobs.dims[2]; let av = VIDE; const q = []; for (let t = 0; t < r.logprobs.dims[1]; t++) { const k = meilleur(d, t * v, v); if (k != av && k != VIDE) { o.push(mots[k]); if (mots[k][0] == '▁' || !q.length) q.push({ m: mots[k], a: t * .08 }); else q.at(-1).m += mots[k]; } av = k; }
+    euhs = q.map((w, i) => /^▁?(e+u+h+|h?e+u+h+)[.,…]?$/i.test(w.m) ? [w.a + .1, (q[i + 1] ? Math.min(q[i + 1].a, w.a + 1.5) : w.a + .5) + .1] : null).filter(Boolean); } // LinTO écrit les « euh », avec leur place
   else {
     const E = r.outputs.data, L = r.outputs.dims[2], N = Number(r.encoded_lengths.data[0]), un = new ort.Tensor('int32', Int32Array.of(1), [1]), zero = () => new ort.Tensor('float32', new Float32Array(640), [1, 1, 640]); let a = zero(), b = zero(), prec = VIDE, d = null;
     for (let t = 0; t < N; t++) { const c = new Float32Array(512); for (let i = 0; i < 512; i++) c[i] = E[i * L + t]; const enc = new ort.Tensor('float32', c, [1, 512, 1]);
@@ -25,4 +27,4 @@ async function lire(pcm) {
   }
   return o.join('').replace(/▁/g, ' ').trim();
 }
-onmessage = async ({ data: m }) => { try { if (m.type == 'ouvrir') { await ouvrir(m.moteur); postMessage({ id: m.id, ok: true }); } else postMessage({ id: m.id, t: await lire(m.pcm) }); } catch (x) { postMessage({ id: m.id, erreur: String(x && x.message || x) }); } };
+onmessage = async ({ data: m }) => { try { if (m.type == 'ouvrir') { await ouvrir(m.moteur); postMessage({ id: m.id, ok: true }); } else { const t = await lire(m.pcm); postMessage({ id: m.id, t, euhs }); } } catch (x) { postMessage({ id: m.id, erreur: String(x && x.message || x) }); } };
