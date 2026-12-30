@@ -19,16 +19,23 @@ function bouts(E) {
 }
 export function reunir(S, nb) {
   const centre = L => { const c = new Float32Array(S[0].e.length); for (const s of L) for (let i = 0; i < c.length; i++) c[i] += s.e[i] * (s.b - s.a); return unite(c); };
-  // nb = 0 : on réunit tant que les voix se ressemblent assez, puis on garde celles qui parlent assez longtemps.
-  const seul = !nb; nb ||= 1; const longs = S.filter(s => s.b - s.a > (seul ? .8 : 1.2)), base = longs.length >= nb ? longs : S, n = base.length, K = base.map(a => Float32Array.from(base, b => produit(a.e, b.e))), G = base.map((s, i) => [i]), vifs = new Set(G.keys()), voisin = new Int32Array(n);
-  const chercher = i => { let m = -9, q = -1; for (const j of vifs) if (j != i && K[i][j] > m) { m = K[i][j]; q = j; } voisin[i] = q; }; if (n > nb) for (const i of vifs) chercher(i);
-  while (vifs.size > nb) { let m = -9, a = 0; for (const i of vifs) if (K[i][voisin[i]] > m) { m = K[i][voisin[i]]; a = i; } if (seul && m < .45) break; const b = voisin[a];
+  let base = S.filter(s => s.b - s.a > .8); if (base.length < Math.max(2, nb)) base = S; const n = base.length, K = base.map(a => Float32Array.from(base, b => produit(a.e, b.e))), G = base.map((s, i) => [i]), vifs = new Set(G.keys()), voisin = new Int32Array(n);
+  const chercher = i => { let m = -9, q = -1; for (const j of vifs) if (j != i && K[i][j] > m) { m = K[i][j]; q = j; } voisin[i] = q; }; for (const i of vifs) chercher(i);
+  // On réunit tant que les voix se ressemblent assez.
+  while (vifs.size > Math.max(1, nb)) { let m = -9, a = 0; for (const i of vifs) if (K[i][voisin[i]] > m) { m = K[i][voisin[i]]; a = i; } if (m < .45) break; const b = voisin[a];
     const p = G[a].length, q = G[b].length; for (const k of vifs) if (k != a && k != b) K[a][k] = K[k][a] = (K[a][k] * p + K[b][k] * q) / (p + q); G[a].push(...G[b]); vifs.delete(b);
     if (vifs.size > 1) { chercher(a); for (const k of vifs) if (k != a) { if (voisin[k] == a || voisin[k] == b) chercher(k); else if (K[k][a] > K[k][voisin[k]]) voisin[k] = a; } } }
-  let C = [...vifs].map(i => centre(G[i].map(k => base[k])));
-  if (seul) { const long = [...vifs].map(i => G[i].reduce((t, k) => t + base[k].b - base[k].a, 0)), min = Math.min(8, 3 + S.at(-1).b / 240), O = []; C.map((c, k) => k).sort((a, b) => long[b] - long[a]).forEach(k => { if (O.length && (long[k] < min || O.length > 14 || O.some(o => produit(o, C[k]) > .58))) return; O.push(C[k]); }); C = O; }
-  for (let t = 0; t < 4; t++) { for (const s of S) s.v = C.reduce((m, c, k) => produit(c, s.e) > produit(C[m], s.e) ? k : m, 0); C = C.map((c, k) => { const L = S.filter(s => s.v == k); return L.length ? centre(L) : c; }); }
-  const ordre = [...new Set(S.map(s => s.v))]; return S.map(s => { const N = C.map(c => produit(c, s.e)), m = N[s.v], autre = Math.max(-1, ...N.filter((x, k) => k != s.v)); return { a: s.a, b: s.b, v: ordre.indexOf(s.v), d: m < .3 || m - autre < .12, m, e: m - autre }; });
+  // Les voix qui parlent le plus d'abord. nb = 0 : on garde celles qui sont nettes et durent assez. Sinon, les nb premières.
+  const L = [...vifs].map(i => ({ c: centre(G[i].map(k => base[k])), t: G[i].reduce((t, k) => t + base[k].b - base[k].a, 0) })).sort((a, b) => b.t - a.t), min = nb ? 0 : Math.min(8, 3 + S.at(-1).b / 240); let C = []; const T = []; // une voix brève qui ressemble à une voix très présente est souvent la même, plus loin du micro
+  for (const x of L) if (!C.length || (x.t >= min && C.length < (nb || 15) && !C.some((c, k) => produit(c, x.c) > (nb ? .75 : x.t < .15 * T[k] ? .45 : .58)))) { C.push(x.c); T.push(x.t); }
+  // Suite de voix la plus vraisemblable : changer de voix a un coût, donc un mot isolé et douteux reste à la personne qui parlait.
+  const suivre = () => { const N = S.map(s => C.map(c => produit(c, s.e))), R = []; let p = C.map(() => 0); S.forEach((s, i) => { const d = Math.min(3, s.b - s.a), g = i ? s.a - S[i - 1].b : 9, cout = g > 1.5 ? .1 : .17, m = p.reduce((q, x, k) => x > p[q] ? k : q, 0), r = [], o = p.map((x, k) => { const reste = x >= p[m] - cout; r.push(reste ? k : m); return (reste ? x : p[m] - cout) + N[i][k] * d; }); R.push(r); p = o; });
+    let k = p.reduce((q, x, i) => x > p[q] ? i : q, 0); for (let i = S.length - 1; i >= 0; i--) { S[i].v = k; k = R[i][k]; } return N; };
+  let N = suivre();
+  for (let t = 0; t < 3; t++) { C = C.map((c, k) => { const M = S.filter((s, i) => s.v == k && N[i][k] > .3); return M.length ? centre(M) : c; }); N = suivre(); }
+  // Compte automatique : une vraie voix a parlé au moins une fois plus de 2 secondes de suite.
+  if (!nb) for (;;) { const long = C.map(() => 0); let t = 0; S.forEach((s, i) => { t = i && S[i - 1].v == s.v ? t + s.b - s.a : s.b - s.a; if (t > long[s.v]) long[s.v] = t; }); const f = long.reduce((q, x, k) => x < long[q] ? k : q, 0); if (C.length < 2 || long[f] >= 2) break; C.splice(f, 1); N = suivre(); }
+  const ordre = [...new Set(S.map(s => s.v))]; return S.map((s, i) => { const m = N[i][s.v], e = m - Math.max(-1, ...N[i].filter((x, k) => k != s.v)); return { a: s.a, b: s.b, v: ordre.indexOf(s.v), d: s.b - s.a > .6 && (m < .3 || e < .1), m, e }; });
 }
 onmessage = async ({ data: m }) => { try { if (m.type == 'ouvrir') { await ouvrir(); return postMessage({ id: m.id, ok: true }); }
     if (m.type == 'bouts') { const S = bouts(m.E); if (!S.length) throw Error("Je n'entends pas de parole dans ce son."); return postMessage({ id: m.id, S }); }
