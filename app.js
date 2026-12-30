@@ -1,15 +1,15 @@
-import { enMots, jetons, norme } from './accord.js?v=52';
-import { voter } from './vote.js?v=52';
-import { decouper, Son } from './tranches.js?v=52';
-import { nommerVoix, annonces } from './qui.js?v=52';
-import { donner, contexte, nomsDonnes, personnes, estPrenom, avecNoms, sujets, choisir } from './contexte.js?v=52';
-import { dico, inconnu, lieux, elus, appris, apprendre, nbAppris, oublier, reprendre, copie, aPartager, DEPOT, commun, expressions, tournures } from './dico.js?v=52';
-import { ELUS } from './elus.js?v=52';
-import { pics, nbBarres, dessiner } from './bande.js?v=52';
-import { garder, garderFichier, garde, effacer } from './garde.js?v=52';
-import { creerPrises, titre } from './prise.js?v=52';
-import { glisser, poignee } from './pile.js?v=52';
-import { creerTable } from './table.js?v=52';
+import { enMots, jetons, norme } from './accord.js?v=53';
+import { voter } from './vote.js?v=53';
+import { decouper, Son } from './tranches.js?v=53';
+import { nommerVoix, annonces } from './qui.js?v=53';
+import { donner, contexte, nomsDonnes, personnes, estPrenom, avecNoms, sujets, choisir } from './contexte.js?v=53';
+import { dico, inconnu, lieux, elus, appris, apprendre, nbAppris, oublier, reprendre, copie, aPartager, DEPOT, commun, expressions, tournures } from './dico.js?v=53';
+import { ELUS } from './elus.js?v=53';
+import { pics, nbBarres, dessiner } from './bande.js?v=53';
+import { garder, garderFichier, garde, effacer } from './garde.js?v=53';
+import { creerPrises, titre } from './prise.js?v=53';
+import { glisser, poignee } from './pile.js?v=53';
+import { creerTable } from './table.js?v=53';
 // REM Montage, version navigateur. Tout se passe sur l'appareil : aucun son n'est envoyé.
 const $ = i => document.getElementById(i), SR = 48000;
 const TEL = /iPhone|iPad|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
@@ -33,7 +33,7 @@ function fil(url) {
     fermer() { w && w.terminate(); w = null; for (const p of attente.values()) p[1](Error('annulé')); attente.clear(); } };
   return o;
 }
-const son = fil('son.js?v=52'), CPU = navigator.hardwareConcurrency || 1, FORT = !TEL && (navigator.deviceMemory || 8) >= 4;
+const son = fil('son.js?v=53'), CPU = navigator.hardwareConcurrency || 1, FORT = !TEL && (navigator.deviceMemory || 8) >= 4;
 // Transcription : un seul moteur, qui ne connaît que le français. Sur ordinateur, plusieurs exemplaires se partagent le son.
 let oreilles = [], chaud = null; const lacher = () => { oreilles.forEach(o => o.fermer()); oreilles = []; chaud = null; };
 const AVANT = 10; // secondes relues avant chaque part, pour que le moteur soit déjà lancé
@@ -41,7 +41,7 @@ const NB = !FORT ? 1 : Math.max(1, CPU > 4 ? Math.min((navigator.deviceMemory ||
 // Le moteur démarre pendant que la page lit le son : une attente de moins.
 function chauffer(ouverture) {
   lacher(); const fils = NB == 1 && crossOriginIsolated ? Math.max(1, Math.min(4, CPU > 4 ? CPU >> 1 : CPU)) : 1, m = { type: 'ouvrir', fils, reserve: !TEL };
-  oreilles = Array.from({ length: NB }, () => fil('leger.js?v=52')); oreilles[0].suivi = ouverture;
+  oreilles = Array.from({ length: NB }, () => fil('leger.js?v=53')); oreilles[0].suivi = ouverture;
   const un = oreilles[0].demander(m), prets = oreilles.map((o, k) => k ? un.then(() => o.demander(m)) : un); prets.forEach(p => p.catch(() => {})); return chaud = { eq: oreilles, prets };
 }
 // Des parts courtes au début, pour montrer du texte vite, puis des parts plus longues.
@@ -61,12 +61,12 @@ async function transcrire({ eq, prets }, x, parts, duree, lecture, arrive) {
   await Promise.all(eq.map(async (o, k) => { let q;
     try { await prets[k]; while (q = file.shift()) await lire(o, q); } catch (e) { panne = e; if (q) { q.fait = 0; file.unshift(q); } } o.fermer(); }));
   if (M.includes(null)) { // un exemplaire a manqué de mémoire : on finit avec un seul
-    if (panne?.message == 'annulé' || eq.length == 1) throw panne; const o = fil('leger.js?v=52'); oreilles = [o]; await o.demander({ type: 'ouvrir', fils: 1 });
+    if (panne?.message == 'annulé' || eq.length == 1) throw panne; const o = fil('leger.js?v=53'); oreilles = [o]; await o.demander({ type: 'ouvrir', fils: 1 });
     for (const q of parts) if (!M[parts.indexOf(q)]) await lire(o, q);
   }
   lacher();
 }
-const son_ = async (m, t) => (await son.demander(m, t)).r, atelier = fil('son.js?v=52'); // un second fil pour les longs calculs : la recherche ne les attend pas
+const son_ = async (m, t) => (await son.demander(m, t)).r, atelier = fil('son.js?v=53'); // un second fil pour les longs calculs : la recherche ne les attend pas
 
 let S = null, P = [], props = [], sel = new Set(), coupes = new Set(), mont = null, mode = 'apres', tour = 0, charge, travail = 0, urls = {};
 const mmss = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -204,7 +204,7 @@ async function relecture(s) {
   const la = () => S == s, x = s.x16; s.x16 = null; if (navigator.connection?.saveData) return;
   const G = []; let g = null; P.forEach((p, i) => { if (!g || p.fin - P[g[0]].debut > 24) G.push(g = []); g.push(i); });
   const doute = L => L.reduce((n, i) => n + P[i].mots.filter(m => !m.h && !m.ok && (m.s < .95 || inconnu(m.t))).length, 0); G.sort((a, b) => doute(b) - doute(a)); // les passages les plus douteux d'abord
-  lecteurs = [fil('relire.js?v=52'), fil('relire.js?v=52')]; const [A, B] = lecteurs, dire = p => { if (la()) { barre(`Tout le texte est écrit. Je relis les mots douteux sans te gêner : ${Math.round(p * 100)} %.`); $('ecrit-b').style.width = Math.max(1, p * 100) + '%'; } }; dire(0);
+  lecteurs = [fil('relire.js?v=53'), fil('relire.js?v=53')]; const [A, B] = lecteurs, dire = p => { if (la()) { barre(`Tout le texte est écrit. Je relis les mots douteux sans te gêner : ${Math.round(p * 100)} %.`); $('ecrit-b').style.width = Math.max(1, p * 100) + '%'; } }; dire(0);
   await Promise.all([A.demander({ type: 'ouvrir', moteur: 'linto' }), B.demander({ type: 'ouvrir', moteur: 'nvidia' })]); let n = 0, corriges = 0;
   for (const L of G) { while (enCours && la()) await enCours.catch(() => {}); if (!la()) return;
     const a = Math.max(0, P[L[0]].debut - .3), b = P[L.at(-1)].fin + .4, y = x.slice(Math.round(a * 16000), Math.round(b * 16000)), z = y.slice();
@@ -283,14 +283,19 @@ $('b-jouer').onclick = $('b-hero').onclick = () => { const l = $('lecteur'); if 
 function zones() { return enMontage() ? mont.parts.map(p => [p.a / mont.duree, p.b / mont.duree]) : extraits().map(([a, b]) => [a / S.duree, b / S.duree]); }
 let zonesVues = []; function tracer() {
   if (!S?.brut || (S.texte && page == 'article')) return; const m = enMontage();
-  if (etape == 3) { if (!mont) return; const t = $('lecteur').currentTime, la = partDe(t); for (const c of document.querySelectorAll('#pile canvas')) { const p = mont.parts.find(p => p.cle == c.dataset.p); if (!p || !c.clientWidth) continue; const n = nbBarres(c); if (p.B?.length != n) p.B = pics(mont.pcm.subarray(Math.round(p.a * SR), Math.round(p.b * SR)), n); dessiner(c, p.B, [], p == la && t > 0 ? (t - p.a) / (p.b - p.a) : 0, true); } return; }
+  if (etape == 3) { if (!mont) return; const t = $('lecteur').currentTime, la = partDe(t); $('b-debut3').hidden = !t; for (const c of document.querySelectorAll('#pile canvas')) { const p = mont.parts.find(p => p.cle == c.dataset.p); if (!p || !c.clientWidth) continue; const n = nbBarres(c); if (p.B?.length != n) p.B = pics(mont.pcm.subarray(Math.round(p.a * SR), Math.round(p.b * SR)), n); dessiner(c, p.B, [], p == la && t > 0 ? (t - p.a) / (p.b - p.a) : 0, true); } return; }
   const c = $('bande'); if (!c.clientWidth) return; const n = nbBarres(c); let B;
   if (m) { if (bandeMont?.de != mont || bandeMont.B.length != n) bandeMont = { de: mont, B: pics(mont.pcm, n) }; B = bandeMont.B; } else { if (S.bande?.length != n) S.bande = pics(S.brut.i, n); B = S.bande; }
-  zonesVues = zones(); dessiner(c, B, zonesVues, tete(), false, !m && multi() ? S.bords.slice(1).map(b => (b.a - ENTRE / 2) / S.duree) : []); $('t-fin').textContent = mmss(m ? mont.duree : S.duree); $('t-la').textContent = mmss((tete() || 0) * (m ? mont.duree : S.duree));
+  zonesVues = zones(); dessiner(c, B, zonesVues, tete(), false, !m && multi() ? S.bords.slice(1).map(b => (b.a - ENTRE / 2) / S.duree) : []); $('t-fin').textContent = mmss(m ? mont.duree : S.duree); $('t-la').textContent = mmss((tete() || 0) * (m ? mont.duree : S.duree)); $('b-debut').classList.toggle('zero', !tete());
 }
 function tete() { const l = $('lecteur'); if (enMontage()) return l.currentTime ? l.currentTime / mont.duree : etape == 3 ? 0 : null; if (!brut.paused) return brut.currentTime / S.duree; if (!mont || l.paused) return null; const p = partDe(l.currentTime), g = p && groupes().find(g => g.cle == p.cle); if (!g) return null; let t = l.currentTime - p.a; for (const [a, b] of g.E) { if (t < b - a) return (a + t) / S.duree; t -= b - a; } return g.b / S.duree; }
 let battait = false; function battre() { if (!S) return; const l = $('lecteur'); if (finPart != null && !l.paused && l.currentTime >= finPart) l.pause(); if (l.paused && finPart != null && !l.seeking) finPart = null; if (etape == 3) { const p = !l.paused && finPart != null ? partDe(l.currentTime) : null; for (const b of document.querySelectorAll('#pile .rond')) { const j = !!p && b.dataset.p == p.cle; if (b.classList.contains('joue') != j) { b.classList.toggle('joue', j); b.textContent = j ? 'Pause' : 'Écouter'; } } } const vif = !brut.paused || !l.paused, j = !l.paused || (!brut.paused && !bouton); for (const b of ['b-jouer', 'b-hero']) if ($(b).classList.contains('joue') != j) { $(b).classList.toggle('joue', j); $(b).textContent = j ? 'Pause' : 'Écouter'; } if (vif || battait) tracer(); battait = vif; }
-for (const c of ['bande']) $(c).onpointerdown = e => { if (!S) return; const b = $(c).getBoundingClientRect(), x = Math.max(0, Math.min(.999, (e.clientX - b.left) / b.width)); if (enMontage()) { couper(); $('lecteur').currentTime = x * mont.duree; $('lecteur').play().catch(() => {}); } else { if (multi() && etape == 1 && fichierDe(x * S.duree) != S.ici) ouvrirFichier(fichierDe(x * S.duree)); ecouter(x * S.duree, null); } };
+// Le doigt pose et fait glisser la lecture. Tout près du bord gauche, on revient à zéro.
+{ const c = $('bande'); let tire = false; const ou = e => { const b = c.getBoundingClientRect(), x = e.clientX - b.left; return x < 18 ? 0 : Math.min(.999, x / b.width); };
+  const vers = e => { $('lecteur').currentTime = ou(e) * mont.duree; tracer(); };
+  c.onpointerdown = e => { if (!S) return; if (enMontage()) { couper(); finPart = null; tire = true; try { c.setPointerCapture(e.pointerId); } catch { } vers(e); $('lecteur').play().catch(() => {}); } else { const t = ou(e) * S.duree; if (multi() && etape == 1 && fichierDe(t) != S.ici) ouvrirFichier(fichierDe(t)); ecouter(t, null); } };
+  c.onpointermove = e => { if (tire && mont) vers(e); }; c.onpointerup = c.onpointercancel = () => { tire = false; }; }
+$('b-debut').onclick = $('b-debut3').onclick = () => { const l = $('lecteur'); if (enMontage()) { finPart = null; l.currentTime = 0; tracer(); } else if (!brut.paused) { couper(); ecouter(0, null); } setTimeout(tracer, 60); };
 addEventListener('resize', () => setTimeout(tracer));
 $('b-versctx').onclick = () => { $('f-ctx').hidden = !$('f-ctx').hidden; if (!$('f-ctx').hidden) $('ctx2').focus(); };
 $('b-versqui').onclick = () => { aller(etape, 'article'); if ($('n-voix').hidden) $('b-qui').click(); $('n-voix').scrollIntoView({ block: 'start' }); };
@@ -352,7 +357,7 @@ function bouts() { const W = []; for (let i = 0; i < P.length; i++) { let n = 0,
 async function indexer(s, dire) {
   s.dire = dire || s.dire; if (s.index) { await s.index; if (S == s) return indexer(s); return; }
   const W = bouts().filter(w => !s.sens.has(w.c)); if (!W.length) { s.dire = null; return; }
-  return s.index = (async () => { filSens ||= fil('sens.js?v=52'); filSens.suivi = d => s.dire?.(d.neuf ? `Téléchargement de la recherche, une seule fois : ${Math.round(d.suivi * 100)} %` : 'Ouverture de la recherche', d.suivi); if (TEL) memo.ecrire('sens', '1');
+  return s.index = (async () => { filSens ||= fil('sens.js?v=53'); filSens.suivi = d => s.dire?.(d.neuf ? `Téléchargement de la recherche, une seule fois : ${Math.round(d.suivi * 100)} %` : 'Ouverture de la recherche', d.suivi); if (TEL) memo.ecrire('sens', '1');
     try { await filSens.demander({ type: 'ouvrir', fils: crossOriginIsolated ? Math.max(1, Math.min(4, CPU >> 1)) : 1 }); SENS.ecrire('oui'); let n = 0;
       for (const w of W) { if (S != s) return; const { e } = await filSens.demander({ type: 'lire', texte: 'passage: ' + P.slice(w.i, w.j + 1).map(p => p.texte).join(' ') }); s.sens.set(w.c, e); s.dire?.(`Je lis toute l'interview : ${Math.round(++n / W.length * 100)} %`, n / W.length); }
     } catch (e) { filSens?.fermer(); filSens = null; throw e; } finally { memo.ecrire('sens', null); s.index = null; } })();
@@ -540,7 +545,7 @@ async function tranches(besoin, continuer, fait, s = S) {
   const file = besoin.filter(k => !s.nets.has(k)); for (const k of besoin) if (s.nets.has(k)) { const v = s.nets.get(k); s.nets.delete(k); s.nets.set(k, v); }
   if (file.length) {
     module ??= fetch(new URL('df_bg.wasm', import.meta.url)).then(r => { if (!r.ok) throw Error('Le filtre de bruit ne se charge pas.'); return r.arrayBuffer(); }).then(b => WebAssembly.compile(b)); let m; try { m = await module; } catch (e) { module = null; throw e; }
-    filtres ??= Array.from({ length: TEL ? 2 : Math.max(1, Math.min(6, CPU - 1)) }, () => fil('filtre.js?v=52')); const total = file.length; let n = 0; fait(0);
+    filtres ??= Array.from({ length: TEL ? 2 : Math.max(1, Math.min(6, CPU - 1)) }, () => fil('filtre.js?v=53')); const total = file.length; let n = 0; fait(0);
     await Promise.all(filtres.map(async f => { while (file.length && continuer()) { const k = file.shift(), i = k * TR, d = Math.max(0, i - 2 * SR), x = s.brut.slice(d, Math.min(s.brut.length, i + TR + JOINT)); const { r } = await f.demander({ x, module: f.pret ? undefined : m }, [x.buffer]); f.pret = true; s.nets.set(k, r.slice(i - d)); fait(++n / total); } }));
   }
   const max = besoin.length + (TEL ? 6 : 40); for (const k of s.nets.keys()) { if (s.nets.size <= max) break; if (!besoin.includes(k)) s.nets.delete(k); }
@@ -628,7 +633,7 @@ const reecrire = () => document.querySelectorAll('.ph').forEach(e => ecrire(e, +
 let filsVoix = null; const NV = FORT ? Math.max(1, Math.min(4, CPU - 1)) : 1;
 $('b-voix').onclick = async () => {
   if (!S?.fini) return $('v-etat').textContent = "Attends que toute l'interview soit écrite."; const s = S, dit = t => { if (S == s) { $('v-etat').textContent = t; s.direVoix?.(t); } }; $('b-voix').disabled = true;
-  try { dit('Préparation…'); filsVoix ||= Array.from({ length: NV }, () => fil('voix.js?v=52', d => dit(`Téléchargement, une seule fois : ${Math.round(d.suivi * 100)} %`))); const F = filsVoix; await F[0].demander({ type: 'ouvrir' }); await Promise.all(F.slice(1).map(f => f.demander({ type: 'ouvrir' }))); if (S != s) return;
+  try { dit('Préparation…'); filsVoix ||= Array.from({ length: NV }, () => fil('voix.js?v=53', d => dit(`Téléchargement, une seule fois : ${Math.round(d.suivi * 100)} %`))); const F = filsVoix; await F[0].demander({ type: 'ouvrir' }); await Promise.all(F.slice(1).map(f => f.demander({ type: 'ouvrir' }))); if (S != s) return;
     const x = s.brut.i, E = new Float32Array(Math.floor(x.length / 960)); for (let i = 0; i < E.length; i++) { let q = 0; for (let k = i * 960, z = k + 960; k < z; k += 3) { const v = (x[k] + x[k + 1] + x[k + 2]) / 98304; q += v * v; } E[i] = 10 * Math.log10(q / 320 + 1e-9); }
     const B = (await F[0].demander({ type: 'bouts', E })).S; let n = 0, fait = 0;
     await Promise.all(F.map(async f => { while (n < B.length && S == s) { const b = B[n++], i = Math.floor(b.a * SR), y = new Float32Array(Math.floor((b.b - b.a) * 16000)); for (let k = 0; k < y.length; k++) y[k] = (x[i + 3 * k] + x[i + 3 * k + 1] + x[i + 3 * k + 2]) / 98304 || 0; b.e = (await f.demander({ type: 'empreinte', pcm: y }, [y.buffer])).e; fait++; dit(`Comparaison des voix : ${Math.round(fait / B.length * 100)} %`); } })); if (S != s) return;

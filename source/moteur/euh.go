@@ -3,6 +3,7 @@ package moteur
 import (
 	"math"
 	"regexp"
+	"unicode"
 )
 
 var euhEcrit = regexp.MustCompile(`(?i)^[«"(]*(e+u+h+|h+e+u+h*|h+u+m+|h+m+|m+h+|m{2,})[.,…!?)»"]*$`)
@@ -93,7 +94,7 @@ func Tenus(pcm []int16, a, b, seuil float64) [][5]float64 {
 	fini := 0
 	for i := 0; i < len(t); {
 		j := i
-		for j < len(t) && t[j].voise > 0.72 && (j < i+3 || ecart(t[j], t[j-3]) < stab) && (j < i+8 || ecart(t[j], t[j-8]) < 1.5*stab) {
+		for j < len(t) && t[j].voise > 0.72 && (j < i+3 || ecart(t[j], t[j-3]) < stab) && (j < i+8 || ecart(t[j], t[j-8]) < 1.5*stab) && (j < i+10 || ecart(t[j], t[i+4]) < 1.15*stab) {
 			j++
 		}
 		if j-i >= 8 {
@@ -105,8 +106,22 @@ func Tenus(pcm []int16, a, b, seuil float64) [][5]float64 {
 			for f < len(t) && f-j < 45 && glisse(t, f) {
 				f++
 			}
+			// Tant que la couleur reste celle du cœur, c'est encore le même son.
+			var moy trame
+			for k := i; k < j; k++ {
+				for b := range moy.bandes {
+					moy.bandes[b] += t[k].bandes[b] / float64(j-i)
+				}
+			}
+			c0, c1 := i, j
+			for c0 > d && t[c0-1].voise > 0.72 && ecart(t[c0-1], moy) < 8.0 {
+				c0--
+			}
+			for c1 < f && t[c1].voise > 0.72 && ecart(t[c1], moy) < 8.0 {
+				c1++
+			}
 			t0 := float64(i0) / 16000
-			out = append(out, [5]float64{t0 + float64(d)*0.02, t0 + float64(f)*0.02 + 0.02, float64(j-i)*0.02 + 0.02, t0 + float64(i)*0.02, t0 + float64(j)*0.02 + 0.02})
+			out = append(out, [5]float64{t0 + float64(d)*0.02, t0 + float64(f)*0.02 + 0.02, float64(j-i)*0.02 + 0.02, t0 + float64(c0)*0.02, t0 + float64(c1)*0.02 + 0.02})
 			j, fini = f, f
 		}
 		i = max(j, i+1)
@@ -185,7 +200,7 @@ func (n Niveaux) CalerMots(ph []Phrase, de int, pcm []int16) {
 			}
 			// Un seul « euh » dont le timbre change en route : on le garde en un morceau.
 			if z := len(tr) - 1; z >= 0 && tr[z].p == i && s[0]-tr[z].s[1] < 0.35 {
-				if tr[z].k == k || s[0]-tr[z].s[1] < 0.06 {
+				if tr[z].k == k {
 					tr[z].s[1] = s[1]
 					continue
 				}
@@ -226,7 +241,32 @@ func (n Niveaux) CalerMots(ph []Phrase, de int, pcm []int16) {
 		if bas(x.s[0]-0.14, x.s[0]+0.02) || bas(x.s[1]-0.02, x.s[1]+0.14) {
 			sorte = 2
 		}
+		// Les mots voisins doivent garder assez de temps pour être dits, au moins 0,05 s par lettre.
+		// Quelqu'un qui parle lentement a besoin de plus : on suit le débit de la phrase.
+		plafond, plancher, nl, dl := math.Inf(1), 0.0, 0.0, 0.0
+		for _, m := range q.Mots {
+			if l := lettres(m.Texte); m.Euh == 0 && l > 0 {
+				nl += l
+				dl += math.Min(m.Fin-m.Debut, 0.12*l)
+			}
+		}
+		par := math.Min(0.09, math.Max(0.05, 0.8*dl/math.Max(1, nl)))
+		for a, k2 := 0.0, k; k2 < min(len(q.Mots), k+5) && q.Mots[k2].Euh == 0; k2++ {
+			if a > 0 {
+				plafond = math.Min(plafond, q.Mots[k2].Debut-a)
+			}
+			a += par * lettres(q.Mots[k2].Texte)
+		}
+		for a, k2 := 0.0, k-1; k2 >= max(0, k-4) && q.Mots[k2].Euh == 0; k2-- {
+			a += 0.035 * lettres(q.Mots[k2].Texte)
+			plancher = math.Max(plancher, q.Mots[k2].Debut+a)
+		}
 		e := Mot{"euh", n.creux(x.s[0]-0.1, x.s[0]+0.02), n.creux(x.s[1]-0.02, x.s[1]+0.05), 1, sorte, false}
+		e.Fin = math.Max(math.Min(e.Fin, plafond), math.Min(e.Fin, x.s[4]-0.02))
+		e.Debut = math.Min(math.Max(e.Debut, plancher), math.Max(e.Debut, x.s[4]-0.12))
+		if e.Fin < e.Debut+0.06 {
+			continue
+		}
 		if k > 0 {
 			e.Debut = math.Max(e.Debut, q.Mots[k-1].Debut+0.05)
 			q.Mots[k-1].Fin = math.Min(q.Mots[k-1].Fin, e.Debut)
@@ -236,4 +276,17 @@ func (n Niveaux) CalerMots(ph []Phrase, de int, pcm []int16) {
 		}
 		q.Mots = append(q.Mots[:k], append([]Mot{e}, q.Mots[k:]...)...)
 	}
+}
+
+// lettres compte ce qui se prononce à peu près : les lettres et les chiffres.
+func lettres(t string) float64 {
+	n := 0.0
+	for _, c := range t {
+		if unicode.IsLetter(c) {
+			n++
+		} else if unicode.IsDigit(c) {
+			n += 3
+		}
+	}
+	return n
 }
