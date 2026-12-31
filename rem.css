@@ -88,3 +88,10 @@ svg.ba{display:block;width:200px;height:48px;background:var(--cadre)}.ba path{fi
 
 footer{color:var(--doux)}
 .mf #page>#panier{border-radius:2px!important;border:1px solid var(--or)!important}
+
+/* Le cadre des noms : la liste d'abord, le réglage ensuite, et un bouton pour finir */
+#n-voix.noms{display:flex;flex-direction:column}#n-voix.noms #v-choix{order:1;margin:4px 0 10px}#n-voix.noms #v-pied{order:2}#n-voix.noms #v-choix:not([open])~#v-etat{margin:0 0 6px}#v-pied{margin:6px 0 4px}#v-mode{margin:0 0 6px}#e1 #n-voix{margin:0 0 14px}
+#b-versqui[aria-expanded=true]{display:none}
+#n-voix .v{padding:8px 0;margin:0;border-top:1px solid var(--trait)}
+@media(pointer:coarse){#ou .lien,#qui-ou .lien{min-height:36px}#ou{gap:0 20px}}
+#n-voix.noms #v-pied{position:sticky;bottom:0;background:#fff;padding:8px 0;margin:0}@media(max-width:700px){#n-voix.noms #v-fini{width:100%}#gauche:has(#n-voix.noms:not([hidden])){padding-bottom:0}}
