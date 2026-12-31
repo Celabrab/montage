@@ -37,10 +37,12 @@ header img,body.at header img{height:60px;background:#fff;padding:4px 12px}
 /* Accueil */
 .centre{margin-top:32px}
 #formats{display:block;border:1px solid #8c8c8c;margin:14px 0 24px}
-.fo,.fo:has(:checked){display:grid;grid-template-columns:130px 220px 1fr;gap:0 18px;align-items:center;border:0;border-radius:0;box-shadow:none;background:#fff;padding:13px 16px;margin:0}
+.fo,.fo:has(:checked){display:grid;grid-template-columns:120px 112px 205px 1fr;gap:0 18px;align-items:center;border:0;border-radius:0;box-shadow:none;background:#fff;padding:13px 16px;margin:0}
 .fo+.fo{border-top:1px solid var(--trait)}.fo:hover{background:var(--clair)}
 .fo b{margin:0;font-size:17px;font-weight:600;color:var(--texte)}.fo em{font-weight:400}.fo small{margin:0}
 .fo:has(:checked){background:var(--bleu)}.fo:has(:checked) :is(b,em,small){color:#fff}
+/* Le dessin de chaque format, comme dans le lecteur : or = extrait gardé, gris = laissé de côté, blanc = ta voix */
+svg.ba{display:block;width:120px;height:34px;background:var(--cadre);padding:2px 4px}.ba path{fill:none;stroke-width:2;stroke:var(--or)}.ba .r{stroke:#858585}.ba .v{stroke:#fff}
 #depot{border:2px solid var(--bleu);background:#fff;text-align:left;padding:20px 22px}#depot:hover,#depot.sur{background:#e8f1f9}#depot b{font-size:19px}
 #reprise,#alerte{background:var(--jaune);border:1px solid var(--or)}
 #f-plus{border:1px solid #8c8c8c;color:var(--texte)}
@@ -76,7 +78,7 @@ header img,body.at header img{height:60px;background:#fff;padding:4px 12px}
   header{flex-wrap:wrap;padding:0;gap:0 12px;min-height:50px}header img,body.at header img{height:50px;padding:3px 8px}#cote{padding-right:14px}
   #pas{gap:0;border-top:1px solid #555}#pas button,#pas .fait{flex:1;padding:0 4px;text-align:center;min-height:42px}#pas button:first-child{border-left:0}#pas button:last-child{border-right:0}
   #ecrit{padding:7px 16px}
-  .fo,.fo:has(:checked){grid-template-columns:1fr}
+  .fo,.fo:has(:checked){grid-template-columns:96px 1fr;gap:0 14px}svg.ba{grid-row:1/3;width:96px}
   .demande button{padding:0 14px}.demande input[type=text]{font-size:16px}
   .prop,.prop.on{margin:0 -16px;padding:12px 16px}
   .mo.vi,.mo.rec{padding-left:14px}#pied{padding:10px 14px 14px}#pied-art{padding:10px 16px}#fin .xl{font-size:18px}
