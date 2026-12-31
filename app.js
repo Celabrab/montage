@@ -119,6 +119,10 @@ addEventListener('dragover', e => { e.preventDefault(); $('depot').classList.add
 addEventListener('drop', e => { e.preventDefault(); $('depot').classList.remove('sur'); if ($('v-accueil').classList.contains('on')) recevoirFichiers([...e.dataTransfer.files]); else if ($('v-fichiers').classList.contains('on')) recevoirFichiers([...e.dataTransfer.files]); });
 function accueil() { sauver(true); taireEssai(); F_ = []; $('f-nom').value = ''; $('fichier').multiple = format() != 'interview'; travail++; lacher(); cesser(); table.oublier(); couper(); $('lecteur').pause(); memo.ecrire('transcription', null); S = null; faits = mont = null; voix.fermer(); $('ecrit').hidden = true; for (const k in urls) URL.revokeObjectURL(urls[k]); urls = {}; $('nom').textContent = $('garde').textContent = ''; $('pages').hidden = $('pas').hidden = true; $('nom-d').textContent = ''; vue('v-accueil'); proposerReprise(); }
 document.querySelectorAll('.autre').forEach(b => b.onclick = () => { accueil(); situer(''); }); $('b-reprendre').onclick = accueil; $('b-annuler').onclick = accueil;
+// Le logo ramène à l'accueil. Il demande d'abord si quelque chose n'est pas encore gardé.
+$('logo').onclick = e => { e.preventDefault(); if ($('v-accueil').classList.contains('on')) return;
+  const q = voix.enregistre() ? "Un enregistrement est en cours. L'arrêter et revenir à l'accueil ?" : $('v-travail').classList.contains('on') || (S && !(S.fini || S.arret)) ? "La transcription n'est pas finie : elle reprendra au début. Revenir à l'accueil ?" : S && !/gardé sur/.test($('garde').textContent) ? "Ce montage n'est pas gardé sur cet appareil. Le quitter ?" : F_.length ? 'Tes fichiers seront à choisir de nouveau. Revenir à l\'accueil ?' : '';
+  if (!q || confirm(q)) { accueil(); situer(''); $('msg').style.display = 'none'; } };
 function echec(e) { if (e.message == 'annulé') return; vue('v-erreur'); $('e-txt').textContent = e.message; }
 
 const wavMono = x => { const b = new ArrayBuffer(44), v = new DataView(b), t = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
